@@ -322,6 +322,12 @@ export const TransactionsPage: React.FC = () => {
                           </>
                         ) : null}
                         {row.status === 'pending_approval' &&
+                        (selfCreated || !can('transactions.approve')) ? (
+                          <span style={{ color: 'var(--ink-muted)', fontSize: 12 }}>
+                            Waiting for another approver
+                          </span>
+                        ) : null}
+                        {row.status === 'pending_approval' &&
                         can('transactions.approve') &&
                         !selfCreated ? (
                           <button

@@ -26,8 +26,15 @@ export const DEMO_USERS: DemoUserSpec[] = [
     username: 'investment_ops',
     password: 'Ops@123',
     fullName: 'Investment Operations',
-    label: 'Investment Ops',
+    label: 'Investment Ops (maker)',
     role: 'investment_ops'
+  },
+  {
+    username: 'managing_director',
+    password: 'Director@123',
+    fullName: 'Managing Director',
+    label: 'Managing Director (approver)',
+    role: 'managing_director'
   }
 ];
 

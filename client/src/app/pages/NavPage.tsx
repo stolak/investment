@@ -226,6 +226,12 @@ export const NavPage: React.FC = () => {
                           </button>
                         ) : null}
                         {row.status === 'pending_approval' &&
+                        (selfCreated || !can('nav.approve')) ? (
+                          <span style={{ color: 'var(--ink-muted)', fontSize: 12 }}>
+                            Waiting for another approver
+                          </span>
+                        ) : null}
+                        {row.status === 'pending_approval' &&
                         can('nav.approve') &&
                         !selfCreated ? (
                           <button

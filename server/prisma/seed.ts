@@ -230,6 +230,9 @@ const ROLE_ACCESS: Record<string, { menus: string[] | '*'; permissions: string[]
       'transactions.view',
       'transactions.create',
       'transactions.edit',
+      'transactions.approve',
+      'transactions.reject',
+      'transactions.post',
       'valuations.*',
       'funds.*',
       'investors.view',
@@ -240,10 +243,14 @@ const ROLE_ACCESS: Record<string, { menus: string[] | '*'; permissions: string[]
       'subscriptions.view',
       'subscriptions.create',
       'subscriptions.edit',
+      'subscriptions.approve',
+      'subscriptions.reject',
       'subscriptions.post',
       'redemptions.view',
       'redemptions.create',
       'redemptions.edit',
+      'redemptions.approve',
+      'redemptions.reject',
       'redemptions.post',
       'capital_calls.view',
       'capital_calls.create',
@@ -713,11 +720,41 @@ async function main() {
     await prisma.userRole.create({ data: { userId: opsUser.id, roleId: opsRole.id } });
   }
 
+  const mdRole = roleByCode.get('managing_director')!;
+  const mdHash = await bcrypt.hash('Director@123', 10);
+  let mdUser = await prisma.user.findFirst({
+    where: { organisationId: org.id, username: 'managing_director' }
+  });
+  if (!mdUser) {
+    mdUser = await prisma.user.create({
+      data: {
+        id: id('usr'),
+        organisationId: org.id,
+        username: 'managing_director',
+        passwordHash: mdHash,
+        fullName: 'Demo Managing Director',
+        role: 'managing_director',
+        email: 'director@zigma-alpha.com',
+        department: 'Executive',
+        status: 'active',
+        userRoles: { create: [{ roleId: mdRole.id }] }
+      }
+    });
+  } else {
+    await prisma.user.update({
+      where: { id: mdUser.id },
+      data: { passwordHash: mdHash, role: 'managing_director', status: 'active' }
+    });
+    await prisma.userRole.deleteMany({ where: { userId: mdUser.id } });
+    await prisma.userRole.create({ data: { userId: mdUser.id, roleId: mdRole.id } });
+  }
+
   console.log('Seed complete.');
   console.log(`  Organisation: ${org.name} (${org.id})`);
   console.log(`  Admin:        admin / Admin@123`);
   console.log(`  Demo:         fund_accountant / Accountant@123`);
   console.log(`  Demo:         investment_ops / Ops@123`);
+  console.log(`  Demo:         managing_director / Director@123`);
   console.log(`  Permissions:  ${allCodes.length}`);
   console.log(`  Roles:        ${SYSTEM_ROLES.length}`);
   console.log(`  Menus:        ${MENUS.length}`);

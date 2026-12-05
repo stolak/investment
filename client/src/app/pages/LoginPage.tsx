@@ -15,7 +15,8 @@ type DemoAccount = {
 const DEMO_PASSWORDS: Record<string, string> = {
   admin: 'Admin@123',
   fund_accountant: 'Accountant@123',
-  investment_ops: 'Ops@123'
+  investment_ops: 'Ops@123',
+  managing_director: 'Director@123'
 };
 
 export const LoginPage: React.FC = () => {

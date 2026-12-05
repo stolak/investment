@@ -108,7 +108,11 @@ export const ApprovalsPage: React.FC = () => {
           Approvals queue
         </h1>
         <p style={{ margin: '0.35rem 0 0', color: 'var(--ink-muted)' }}>
-          Items that need maker-checker action. {total === 0 ? 'Nothing pending right now.' : `${total} item(s) across queues.`}
+          Open a queue below, then approve as a different user than the creator (e.g. fund
+          accountant or managing director). Self-approve is blocked.
+          {total === 0
+            ? ' Nothing pending right now.'
+            : ` ${total} item(s) across queues.`}
         </p>
       </div>
 

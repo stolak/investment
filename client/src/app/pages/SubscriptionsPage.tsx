@@ -399,6 +399,12 @@ export const SubscriptionsPage: React.FC = () => {
                             </>
                           ) : null}
                           {row.status === 'pending_approval' &&
+                          (selfCreated || !can('subscriptions.approve')) ? (
+                            <span style={{ color: 'var(--ink-muted)', fontSize: 12 }}>
+                              Waiting for another approver
+                            </span>
+                          ) : null}
+                          {row.status === 'pending_approval' &&
                           can('subscriptions.approve') &&
                           !selfCreated ? (
                             <button

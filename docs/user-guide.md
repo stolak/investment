@@ -11,10 +11,21 @@ Closed-end / PE workflows (capital calls, contributions, distributions, dividend
 | Role | Typical use |
 |------|-------------|
 | `system_admin` / admin | Full access: users, roles, settings, all modules |
-| `fund_accountant` | NAV, valuations, journals/accounting, unit pricing, dealing approvals |
-| `investment_ops` | Day-to-day dealing, investors, funds, portfolio trades, submit for approval |
+| `managing_director` | Executive checker: approve/reject trades, dealing, NAV (cannot self-approve) |
+| `fund_accountant` | NAV, valuations, journals, post after approval, and approve others’ work |
+| `investment_ops` | Day-to-day dealing maker: create/submit investors, funds, subs/reds, trades |
 
-Permissions are enforced per action (view / create / edit / approve / post). Self-approve is blocked on maker-checker workflows.
+Permissions are enforced per action (view / create / edit / approve / post). **Self-approve is blocked** — the user who created a record never sees Approve on it.
+
+### Who approves, and where?
+
+| Queue | Screen | Who can approve |
+|-------|--------|-----------------|
+| Portfolio trades | **Portfolio trades** or Approvals → trades | `fund_accountant`, `managing_director`, `admin` |
+| Subscriptions / redemptions | **Subscriptions** / **Redemptions** or Approvals queue | Same as above |
+| NAV | **NAV** or Approvals queue | Same as above |
+
+**Demo tip:** log in as `investment_ops` (or admin) to create & submit, then log out and sign in as `fund_accountant` or `managing_director` to click **Approve**. After approval, post/publish usually as fund accountant (or admin).
 
 ---
 
@@ -25,8 +36,9 @@ After `npx prisma db seed` (server):
 | Username | Password | Role |
 |----------|----------|------|
 | `admin` | `Admin@123` | System admin |
-| `fund_accountant` | `Accountant@123` | Fund accountant |
-| `investment_ops` | `Ops@123` | Investment ops |
+| `fund_accountant` | `Accountant@123` | Fund accountant (approver + poster) |
+| `investment_ops` | `Ops@123` | Investment ops (maker) |
+| `managing_director` | `Director@123` | Managing director (approver) |
 
 Use two different users to exercise approve steps (maker ≠ checker).
 
@@ -85,12 +97,12 @@ Use **Reports** for fund summary, portfolio holdings, investor statement (ledger
 Applies to subscriptions, redemptions, NAV, portfolio trades, and similar workflows:
 
 1. **Draft** — editable by creator/ops.
-2. **Submit** — moves to pending approval.
-3. **Approve** — must be a **different** user than the creator (self-approve blocked).
-4. **Reject** — returns to draft / rejected with reason.
-5. **Post** — books units, ledger, and journals; generally immutable afterward.
+2. **Submit** — moves to **Pending Approval**.
+3. **Approve** — must be a **different** user than the creator. If you are the creator, the row shows “Waiting for another approver” instead of Approve.
+4. **Reject** — returns to draft / rejected with reason (creator or checker may reject).
+5. **Post / Publish** — books units, ledger, journals, or publishes unit price; generally immutable afterward.
 
-Always use two demo accounts when testing approvals.
+Always use two demo accounts when testing approvals. The **Approvals queue** (Today → Approvals) lists counts and jumps to each screen.
 
 ---
 
