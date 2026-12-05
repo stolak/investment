@@ -51,6 +51,8 @@ export const api = {
   rbac: {
     roles: () => request<any[]>('/rbac/roles'),
     role: (id: string) => request<any>(`/rbac/roles/${id}`),
+    createRole: (body: Record<string, unknown>) =>
+      request<any>('/rbac/roles', { method: 'POST', body: JSON.stringify(body) }),
     permissions: () => request<any[]>('/rbac/permissions'),
     menus: () => request<any[]>('/rbac/menus'),
     myMenus: () => request<any[]>('/rbac/me/menus'),

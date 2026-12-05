@@ -9,6 +9,7 @@ router.use(authenticate);
 router.get('/permissions', requirePermission('roles.view'), rbacController.listPermissions);
 router.get('/menus', requirePermission('roles.view'), rbacController.listMenus);
 router.get('/roles', requirePermission('roles.view'), rbacController.listRoles);
+router.post('/roles', requirePermission('roles.create', 'roles.edit'), rbacController.createRole);
 router.get('/roles/:id', requirePermission('roles.view'), rbacController.getRole);
 router.put('/roles/:id/access', requirePermission('roles.edit'), rbacController.updateRoleAccess);
 router.get('/me/menus', rbacController.myMenus);

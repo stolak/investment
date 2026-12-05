@@ -33,6 +33,14 @@ export async function getRole(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+export async function createRole(req: Request, res: Response, next: NextFunction) {
+  try {
+    return res.status(201).json(await permissionService.createRole(req.user!, req.body || {}));
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function updateRoleAccess(req: Request, res: Response, next: NextFunction) {
   try {
     return res.json(

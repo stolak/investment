@@ -1,5 +1,5 @@
 import { prisma } from '../utils/prisma.js';
-import { httpError, serialize } from '../utils/helpers.js';
+import { httpError, requireString, serialize, shortId } from '../utils/helpers.js';
 import type { AuthUser } from '../types/express/index.js';
 import { writeAudit } from './audit.service.js';
 
@@ -93,6 +93,84 @@ export async function getRole(organisationId: string, roleId: string) {
   return serialize(role);
 }
 
+export async function createRole(actor: AuthUser, body: Record<string, any>) {
+  const name = requireString(body.name, 'name');
+  let code = String(body.code || name)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (!code) throw httpError(400, 'code is required');
+  if (code.length > 64) code = code.slice(0, 64);
+  if (code === 'system_admin') {
+    throw httpError(403, 'The system_admin role is reserved and cannot be recreated');
+  }
+
+  const description =
+    body.description != null && String(body.description).trim()
+      ? String(body.description).trim()
+      : null;
+
+  const existing = await prisma.role.findFirst({
+    where: {
+      code,
+      OR: [{ organisationId: actor.organisationId }, { organisationId: null }]
+    }
+  });
+  if (existing) throw httpError(409, 'A role with this code already exists');
+
+  const maxSort = await prisma.role.aggregate({
+    where: { OR: [{ organisationId: actor.organisationId }, { organisationId: null }] },
+    _max: { sortOrder: true }
+  });
+
+  const cloneFromId = body.clone_from_id || body.cloneFromId || null;
+  let clonePermIds: string[] = [];
+  let cloneMenuIds: string[] = [];
+  if (cloneFromId) {
+    const source = await prisma.role.findFirst({
+      where: {
+        id: String(cloneFromId),
+        OR: [{ organisationId: actor.organisationId }, { organisationId: null }]
+      },
+      include: { rolePermissions: true, roleMenus: true }
+    });
+    if (!source) throw httpError(400, 'clone_from_id role not found');
+    clonePermIds = source.rolePermissions.map((rp) => rp.permissionId);
+    cloneMenuIds = source.roleMenus.map((rm) => rm.menuId);
+  }
+
+  const created = await prisma.role.create({
+    data: {
+      id: shortId('rol'),
+      organisationId: actor.organisationId,
+      code,
+      name,
+      description,
+      isSystem: false,
+      isActive: true,
+      sortOrder: (maxSort._max.sortOrder ?? 0) + 1,
+      rolePermissions: clonePermIds.length
+        ? { create: clonePermIds.map((permissionId) => ({ permissionId })) }
+        : undefined,
+      roleMenus: cloneMenuIds.length
+        ? { create: cloneMenuIds.map((menuId) => ({ menuId })) }
+        : undefined
+    }
+  });
+
+  await writeAudit({
+    user: actor,
+    action: 'create',
+    module: 'roles',
+    entityType: 'Role',
+    entityId: created.id,
+    summary: `Created role ${code}`
+  });
+
+  return getRole(actor.organisationId, created.id);
+}
+
 export async function updateRoleAccess(
   actor: AuthUser,
   roleId: string,
@@ -105,6 +183,9 @@ export async function updateRoleAccess(
     }
   });
   if (!role) throw httpError(404, 'Role not found');
+  if (role.code === 'system_admin') {
+    throw httpError(403, 'The system_admin role always has full access and cannot be edited');
+  }
 
   const rawPermissionIds = body.permission_ids ?? body.permissionIds;
   const rawMenuIds = body.menu_ids ?? body.menuIds;
