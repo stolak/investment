@@ -77,15 +77,45 @@ function titleCaseAction(action: string) {
   return action.charAt(0).toUpperCase() + action.slice(1);
 }
 
+function addDaysIso(isoDate: string, days: number) {
+  if (!isoDate) return '';
+  const d = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return '';
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function previewNet(txnType: string, quantity: string, price: string, fees: string) {
+  const q = Number(quantity);
+  const p = Number(price);
+  const f = Number(fees || 0);
+  if (!Number.isFinite(q) || !Number.isFinite(p) || q <= 0 || p < 0) return null;
+  const gross = q * p;
+  const fee = Number.isFinite(f) ? f : 0;
+  const net = txnType === 'sell' ? gross - fee : gross + fee;
+  return { gross, net, fee };
+}
+
 export const TransactionsPage: React.FC = () => {
   const { can, user } = useAuth();
   const [rows, setRows] = useState<any[]>([]);
   const [portfolios, setPortfolios] = useState<any[]>([]);
   const [assets, setAssets] = useState<any[]>([]);
-  const [form, setForm] = useState(emptyForm);
+  const [form, setForm] = useState(() => ({
+    ...emptyForm,
+    settlement_date: addDaysIso(emptyForm.trade_date, 1)
+  }));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [detail, setDetail] = useState<any | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [settleTouched, setSettleTouched] = useState(false);
+
+  const selectedAsset = assets.find((a) => a.id === form.asset_id);
+  const selectedPortfolio = portfolios.find((p) => p.id === form.portfolio_id);
+  const currency =
+    selectedAsset?.currency || selectedPortfolio?.base_currency || selectedPortfolio?.baseCurrency || 'NGN';
+  const amounts = previewNet(form.txn_type, form.quantity, form.price, form.fees);
 
   const load = async () => {
     try {
@@ -111,26 +141,47 @@ export const TransactionsPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!detail) return;
+    if (!detail && !formOpen) return;
     document.body.classList.add('modal-open');
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setDetail(null);
+      if (e.key !== 'Escape') return;
+      if (formOpen) closeForm();
+      else setDetail(null);
     };
     window.addEventListener('keydown', onKey);
     return () => {
       document.body.classList.remove('modal-open');
       window.removeEventListener('keydown', onKey);
     };
-  }, [detail]);
+  }, [detail, formOpen]);
 
   const resetForm = () => {
     setEditingId(null);
-    setForm(emptyForm);
+    setSettleTouched(false);
+    const trade = new Date().toISOString().slice(0, 10);
+    setForm({
+      ...emptyForm,
+      trade_date: trade,
+      settlement_date: addDaysIso(trade, 1)
+    });
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    resetForm();
+  };
+
+  const openCreate = () => {
+    setDetail(null);
+    resetForm();
+    setFormOpen(true);
   };
 
   const startEdit = (row: any) => {
     setDetail(null);
     setEditingId(row.id);
+    setSettleTouched(true);
+    const trade = row.trade_date ? String(row.trade_date).slice(0, 10) : '';
     setForm({
       portfolio_id: row.portfolio_id || '',
       asset_id: row.asset_id || '',
@@ -138,11 +189,21 @@ export const TransactionsPage: React.FC = () => {
       quantity: String(row.quantity ?? ''),
       price: String(row.price ?? ''),
       fees: String(row.fees ?? '0'),
-      trade_date: row.trade_date ? String(row.trade_date).slice(0, 10) : '',
-      settlement_date: row.settlement_date ? String(row.settlement_date).slice(0, 10) : '',
+      trade_date: trade,
+      settlement_date: row.settlement_date
+        ? String(row.settlement_date).slice(0, 10)
+        : addDaysIso(trade, 1),
       memo: row.memo || ''
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFormOpen(true);
+  };
+
+  const setTradeDate = (value: string) => {
+    setForm((f) => ({
+      ...f,
+      trade_date: value,
+      settlement_date: settleTouched ? f.settlement_date : addDaysIso(value, 1)
+    }));
   };
 
   const save = async (e: React.FormEvent) => {
@@ -167,6 +228,7 @@ export const TransactionsPage: React.FC = () => {
         await api.transactions.create(payload);
         await alertSuccess('Draft transaction created');
       }
+      setFormOpen(false);
       resetForm();
       await load();
     } catch (err: any) {
@@ -304,125 +366,25 @@ export const TransactionsPage: React.FC = () => {
     );
   };
 
+  const canWrite = can('transactions.create') || can('transactions.edit');
+
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
-      <div>
-        <h1 className="display" style={{ margin: 0, fontSize: '2rem' }}>
-          Investment Transactions
-        </h1>
-        <p style={{ margin: '0.35rem 0 0', color: 'var(--ink-muted)' }}>
-          Buy/sell blotter with maker-checker workflow and local journal posting. Click a row for
-          details and approvals.
-        </p>
+      <div className="page-header-row">
+        <div>
+          <h1 className="display" style={{ margin: 0, fontSize: '2rem' }}>
+            Investment Transactions
+          </h1>
+          <p style={{ margin: '0.35rem 0 0', color: 'var(--ink-muted)' }}>
+            Buy/sell blotter with maker-checker workflow. Click a row for details and approvals.
+          </p>
+        </div>
+        {canWrite ? (
+          <button type="button" className="btn btn-primary" onClick={openCreate}>
+            New trade
+          </button>
+        ) : null}
       </div>
-
-      {(can('transactions.create') || can('transactions.edit')) && (
-        <form className="card-surface" style={{ padding: '1.25rem' }} onSubmit={save}>
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
-            {editingId ? 'Edit draft' : 'Create buy / sell'}
-          </h2>
-          <div className="form-grid">
-            <label className="field">
-              <span>Type</span>
-              <select
-                value={form.txn_type}
-                onChange={(e) => setForm((f) => ({ ...f, txn_type: e.target.value }))}
-              >
-                <option value="buy">Buy</option>
-                <option value="sell">Sell</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Portfolio</span>
-              <select
-                value={form.portfolio_id}
-                onChange={(e) => setForm((f) => ({ ...f, portfolio_id: e.target.value }))}
-                required
-              >
-                <option value="">Select…</option>
-                {portfolios.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.code} — {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Asset</span>
-              <select
-                value={form.asset_id}
-                onChange={(e) => setForm((f) => ({ ...f, asset_id: e.target.value }))}
-                required
-              >
-                <option value="">Select…</option>
-                {assets.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.code} — {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Quantity</span>
-              <input
-                value={form.quantity}
-                onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>Price</span>
-              <input
-                value={form.price}
-                onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>Fees</span>
-              <input
-                value={form.fees}
-                onChange={(e) => setForm((f) => ({ ...f, fees: e.target.value }))}
-              />
-            </label>
-            <label className="field">
-              <span>Trade date</span>
-              <input
-                type="date"
-                value={form.trade_date}
-                onChange={(e) => setForm((f) => ({ ...f, trade_date: e.target.value }))}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>Settlement date</span>
-              <input
-                type="date"
-                value={form.settlement_date}
-                onChange={(e) => setForm((f) => ({ ...f, settlement_date: e.target.value }))}
-              />
-            </label>
-            <label className="field" style={{ gridColumn: '1 / -1' }}>
-              <span>Memo</span>
-              <textarea
-                value={form.memo}
-                onChange={(e) => setForm((f) => ({ ...f, memo: e.target.value }))}
-                rows={2}
-              />
-            </label>
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary">
-              {editingId ? 'Save draft' : 'Create draft'}
-            </button>
-            {editingId ? (
-              <button type="button" className="btn btn-ghost" onClick={resetForm}>
-                Cancel
-              </button>
-            ) : null}
-          </div>
-        </form>
-      )}
 
       <div className="card-surface" style={{ padding: 0, overflow: 'hidden' }}>
         <div className="table-wrap">
@@ -510,6 +472,203 @@ export const TransactionsPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {formOpen ? (
+        <div
+          className="modal-backdrop modal-backdrop--trade"
+          role="presentation"
+          onClick={closeForm}
+        >
+          <div
+            className="modal modal--compose"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="txn-form-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <form className="trade-form trade-form--modal" onSubmit={save}>
+              <div className="trade-form__header">
+                <div>
+                  <h2 id="txn-form-title" className="trade-form__title">
+                    {editingId ? 'Edit draft' : 'New trade'}
+                  </h2>
+                  <p className="trade-form__subtitle">
+                    Draft first, then submit for maker-checker approval.
+                  </p>
+                </div>
+                <div className="trade-form__header-actions">
+                  <div className="trade-form__side" role="group" aria-label="Trade side">
+                    <button
+                      type="button"
+                      className={`trade-form__side-btn${form.txn_type === 'buy' ? ' is-active is-buy' : ''}`}
+                      onClick={() => setForm((f) => ({ ...f, txn_type: 'buy' }))}
+                    >
+                      Buy
+                    </button>
+                    <button
+                      type="button"
+                      className={`trade-form__side-btn${form.txn_type === 'sell' ? ' is-active is-sell' : ''}`}
+                      onClick={() => setForm((f) => ({ ...f, txn_type: 'sell' }))}
+                    >
+                      Sell
+                    </button>
+                  </div>
+                  <button type="button" className="btn btn-ghost" onClick={closeForm}>
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              <div className="trade-form__sections">
+                <section className="trade-form__section">
+                  <h3 className="trade-form__section-title">Deal</h3>
+                  <div className="trade-form__grid trade-form__grid--2">
+                    <label className="field">
+                      <span>Portfolio</span>
+                      <select
+                        value={form.portfolio_id}
+                        onChange={(e) =>
+                          setForm((f) => ({ ...f, portfolio_id: e.target.value }))
+                        }
+                        required
+                      >
+                        <option value="">Select portfolio…</option>
+                        {portfolios.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.code} — {p.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>Asset</span>
+                      <select
+                        value={form.asset_id}
+                        onChange={(e) => setForm((f) => ({ ...f, asset_id: e.target.value }))}
+                        required
+                      >
+                        <option value="">Select asset…</option>
+                        {assets.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.code} — {a.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                </section>
+
+                <section className="trade-form__section">
+                  <h3 className="trade-form__section-title">
+                    Economics
+                    <span className="trade-form__currency">{String(currency).toUpperCase()}</span>
+                  </h3>
+                  <div className="trade-form__grid trade-form__grid--3">
+                    <label className="field">
+                      <span>Quantity</span>
+                      <input
+                        inputMode="decimal"
+                        placeholder="0"
+                        value={form.quantity}
+                        onChange={(e) => setForm((f) => ({ ...f, quantity: e.target.value }))}
+                        required
+                      />
+                    </label>
+                    <label className="field">
+                      <span>Price</span>
+                      <div className="input-with-suffix">
+                        <input
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          value={form.price}
+                          onChange={(e) => setForm((f) => ({ ...f, price: e.target.value }))}
+                          required
+                        />
+                        <span className="input-with-suffix__tag">
+                          {String(currency).toUpperCase()}
+                        </span>
+                      </div>
+                    </label>
+                    <label className="field">
+                      <span>Fees</span>
+                      <div className="input-with-suffix">
+                        <input
+                          inputMode="decimal"
+                          placeholder="0.00"
+                          value={form.fees}
+                          onChange={(e) => setForm((f) => ({ ...f, fees: e.target.value }))}
+                        />
+                        <span className="input-with-suffix__tag">
+                          {String(currency).toUpperCase()}
+                        </span>
+                      </div>
+                    </label>
+                  </div>
+                  <div className="trade-form__preview" aria-live="polite">
+                    <div>
+                      <span className="trade-form__preview-label">Gross</span>
+                      <strong>{amounts ? fmtMoney(amounts.gross, currency) : '—'}</strong>
+                    </div>
+                    <div>
+                      <span className="trade-form__preview-label">
+                        Net {form.txn_type === 'buy' ? '(incl. fees)' : '(excl. fees)'}
+                      </span>
+                      <strong className="trade-form__preview-net">
+                        {amounts ? fmtMoney(amounts.net, currency) : '—'}
+                      </strong>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="trade-form__section">
+                  <h3 className="trade-form__section-title">Dates & note</h3>
+                  <div className="trade-form__grid trade-form__grid--dates">
+                    <label className="field">
+                      <span>Trade date</span>
+                      <input
+                        type="date"
+                        value={form.trade_date}
+                        onChange={(e) => setTradeDate(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className="field">
+                      <span>
+                        Settlement <em className="trade-form__hint">T+1 default</em>
+                      </span>
+                      <input
+                        type="date"
+                        value={form.settlement_date}
+                        onChange={(e) => {
+                          setSettleTouched(true);
+                          setForm((f) => ({ ...f, settlement_date: e.target.value }));
+                        }}
+                      />
+                    </label>
+                    <label className="field trade-form__memo">
+                      <span>Memo</span>
+                      <input
+                        value={form.memo}
+                        placeholder="Optional note"
+                        onChange={(e) => setForm((f) => ({ ...f, memo: e.target.value }))}
+                      />
+                    </label>
+                  </div>
+                </section>
+              </div>
+
+              <div className="trade-form__footer">
+                <button type="button" className="btn btn-ghost" onClick={closeForm}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  {editingId ? 'Save draft' : 'Create draft'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
 
       {detail ? (
         <div

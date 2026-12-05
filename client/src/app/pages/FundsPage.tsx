@@ -33,6 +33,17 @@ function fmt(n: unknown, digits = 2) {
   });
 }
 
+function fmtDate(value: unknown) {
+  if (!value) return '—';
+  const d = new Date(String(value));
+  if (Number.isNaN(d.getTime())) return String(value).slice(0, 10);
+  return d.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric'
+  });
+}
+
 type Props = {
   detailId?: string | null;
 };
@@ -53,10 +64,17 @@ export const FundsPage: React.FC<Props> = ({ detailId }) => {
   } | null>(null);
   const [hubLoading, setHubLoading] = useState(false);
   const [hubTab, setHubTab] = useState<'overview' | 'holders' | 'dealing' | 'portfolios'>('overview');
+  const [detail, setDetail] = useState<any | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
 
   const load = async () => {
     try {
-      setRows(await api.funds.list(q ? { q } : undefined));
+      const list = await api.funds.list(q ? { q } : undefined);
+      setRows(list);
+      setDetail((prev: any | null) => {
+        if (!prev) return null;
+        return list.find((f: any) => f.id === prev.id) ?? prev;
+      });
     } catch (e: any) {
       await alertError('Funds', e.message);
     }
@@ -123,7 +141,34 @@ export const FundsPage: React.FC<Props> = ({ detailId }) => {
     setForm(emptyForm);
   };
 
+  const closeForm = () => {
+    setFormOpen(false);
+    resetForm();
+  };
+
+  const openCreate = () => {
+    setDetail(null);
+    resetForm();
+    setFormOpen(true);
+  };
+
+  useEffect(() => {
+    if (!detail && !formOpen) return;
+    document.body.classList.add('modal-open');
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (formOpen) closeForm();
+      else setDetail(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.classList.remove('modal-open');
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [detail, formOpen]);
+
   const startEdit = (row: any) => {
+    setDetail(null);
     setEditingId(row.id);
     setForm({
       code: row.code || '',
@@ -134,7 +179,7 @@ export const FundsPage: React.FC<Props> = ({ detailId }) => {
       status: row.status || 'active',
       description: row.description || ''
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFormOpen(true);
   };
 
   const openHub = (id: string) => {
@@ -157,6 +202,7 @@ export const FundsPage: React.FC<Props> = ({ detailId }) => {
     };
     if (!editingId && form.code.trim()) payload.code = form.code.trim();
 
+    const savedId = editingId;
     try {
       if (editingId) {
         await api.funds.update(editingId, payload);
@@ -165,25 +211,268 @@ export const FundsPage: React.FC<Props> = ({ detailId }) => {
         await api.funds.create(payload);
         await alertSuccess('Fund created');
       }
+      setFormOpen(false);
       resetForm();
       await load();
+      if (detailId && savedId === detailId) {
+        try {
+          const fund = await api.funds.get(detailId);
+          setHub((h) => (h ? { ...h, fund } : h));
+        } catch {
+          /* hub refresh optional */
+        }
+      }
     } catch (err: any) {
       await alertError(editingId ? 'Update failed' : 'Create failed', err.message);
     }
   };
 
+  const canWrite = can('funds.create') || can('funds.edit');
+  const canEdit = can('funds.edit');
+
+  const renderFundFormModal = () =>
+    formOpen ? (
+      <div
+        className="modal-backdrop modal-backdrop--trade"
+        role="presentation"
+        onClick={closeForm}
+      >
+        <div
+          className="modal modal--compose"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fund-form-title"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <form className="trade-form trade-form--modal" onSubmit={save}>
+            <div className="trade-form__header">
+              <div>
+                <h2 id="fund-form-title" className="trade-form__title">
+                  {editingId ? 'Edit fund' : 'New fund'}
+                </h2>
+                <p className="trade-form__subtitle">Open-ended unit trust master data.</p>
+              </div>
+              <button type="button" className="btn btn-ghost" onClick={closeForm}>
+                Close
+              </button>
+            </div>
+
+            <div className="trade-form__sections">
+              <section className="trade-form__section">
+                <h3 className="trade-form__section-title">Identity</h3>
+                <div className="trade-form__grid trade-form__grid--2">
+                  {!editingId ? (
+                    <label className="field">
+                      <span>Code (optional)</span>
+                      <input
+                        value={form.code}
+                        onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
+                        placeholder="Auto FND-000001"
+                      />
+                    </label>
+                  ) : null}
+                  <label className="field" style={editingId ? { gridColumn: '1 / -1' } : undefined}>
+                    <span>Name</span>
+                    <input
+                      value={form.name}
+                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Strategy</span>
+                    <input
+                      value={form.strategy}
+                      onChange={(e) => setForm((f) => ({ ...f, strategy: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Status</span>
+                    <select
+                      value={form.status}
+                      onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
+                    >
+                      <option value="draft">Draft</option>
+                      <option value="active">Active</option>
+                      <option value="suspended">Suspended</option>
+                      <option value="closed">Closed</option>
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+              <section className="trade-form__section">
+                <h3 className="trade-form__section-title">
+                  Settings
+                  <span className="trade-form__currency">
+                    {String(form.base_currency || 'NGN').toUpperCase()}
+                  </span>
+                </h3>
+                <div className="trade-form__grid trade-form__grid--2">
+                  <label className="field">
+                    <span>Base currency</span>
+                    <input
+                      value={form.base_currency}
+                      onChange={(e) => setForm((f) => ({ ...f, base_currency: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Inception date</span>
+                    <input
+                      type="date"
+                      value={form.inception_date}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, inception_date: e.target.value }))
+                      }
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="trade-form__section">
+                <h3 className="trade-form__section-title">Description</h3>
+                <label className="field">
+                  <span>Notes</span>
+                  <textarea
+                    value={form.description}
+                    onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                    rows={2}
+                  />
+                </label>
+              </section>
+            </div>
+
+            <div className="trade-form__footer">
+              <button type="button" className="btn btn-ghost" onClick={closeForm}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary">
+                {editingId ? 'Save changes' : 'Create fund'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    ) : null;
+
+  const renderFundDetailModal = () =>
+    detail && !detailId ? (
+      <div
+        className="modal-backdrop modal-backdrop--trade"
+        role="presentation"
+        onClick={() => setDetail(null)}
+      >
+        <div
+          className="modal modal--trade"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fund-detail-title"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="trade-modal__hero">
+            <div className="trade-modal__top">
+              <div className="trade-modal__meta">
+                <StatusBadge value={detail.status} />
+                <span className="trade-modal__code">{detail.code}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '0.25rem 0.55rem', fontSize: '0.8rem' }}
+                onClick={() => setDetail(null)}
+              >
+                Close
+              </button>
+            </div>
+
+            <h2 id="fund-detail-title" className="trade-modal__asset">
+              {detail.name || 'Fund'}
+            </h2>
+            <p className="trade-modal__story">
+              {detail.strategy || 'No strategy'}
+              {' · '}
+              {detail.base_currency}
+              {detail.inception_date ? ` · ${fmtDate(detail.inception_date)}` : ''}
+            </p>
+
+            <div className="trade-modal__amount">
+              <span className="trade-modal__amount-label">Outstanding units</span>
+              <div className="trade-modal__amount-value">
+                {fmt(detail.outstanding_units, 4)}
+              </div>
+            </div>
+          </div>
+
+          <div className="trade-modal__body">
+            <dl className="trade-modal__rows">
+              <div>
+                <dt>Strategy</dt>
+                <dd>{detail.strategy || '—'}</dd>
+              </div>
+              <div>
+                <dt>Currency</dt>
+                <dd>{detail.base_currency || '—'}</dd>
+              </div>
+              <div>
+                <dt>Inception</dt>
+                <dd>{fmtDate(detail.inception_date)}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <dd>
+                  <StatusBadge value={detail.status} />
+                </dd>
+              </div>
+              {detail.description?.trim() ? (
+                <div>
+                  <dt>Description</dt>
+                  <dd>{detail.description}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
+
+          <div className="modal__footer trade-modal__footer">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setDetail(null);
+                openHub(detail.id);
+              }}
+            >
+              Open fund hub
+            </button>
+            {canEdit ? (
+              <button type="button" className="btn btn-primary" onClick={() => startEdit(detail)}>
+                Edit
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    ) : null;
+
   if (detailId) {
     if (hubLoading && !hub) {
-      return <p style={{ color: 'var(--ink-muted)' }}>Loading fund hub…</p>;
+      return (
+        <>
+          <p style={{ color: 'var(--ink-muted)' }}>Loading fund hub…</p>
+          {renderFundFormModal()}
+        </>
+      );
     }
     if (!hub) {
       return (
-        <div className="card-surface" style={{ padding: '1.25rem' }}>
-          <button type="button" className="btn btn-ghost" onClick={closeHub}>
-            ← Back to funds
-          </button>
-          <p style={{ color: 'var(--ink-muted)' }}>Fund not found.</p>
-        </div>
+        <>
+          <div className="card-surface" style={{ padding: '1.25rem' }}>
+            <button type="button" className="btn btn-ghost" onClick={closeHub}>
+              ← Back to funds
+            </button>
+            <p style={{ color: 'var(--ink-muted)' }}>Fund not found.</p>
+          </div>
+          {renderFundFormModal()}
+        </>
       );
     }
     const { fund, unitPrice, holders, subscriptions, redemptions, portfolios } = hub;
@@ -208,7 +497,7 @@ export const FundsPage: React.FC<Props> = ({ detailId }) => {
               Fund hub · <StatusBadge value={fund.status} />
             </p>
           </div>
-          {can('funds.edit') ? (
+          {canWrite ? (
             <button type="button" className="btn btn-ghost" onClick={() => startEdit(fund)}>
               Edit master
             </button>
@@ -467,149 +756,28 @@ export const FundsPage: React.FC<Props> = ({ detailId }) => {
           </div>
         ) : null}
 
-        {editingId === fund.id && (can('funds.create') || can('funds.edit')) ? (
-          <form className="card-surface" style={{ padding: '1.25rem' }} onSubmit={save}>
-            <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>Edit fund</h2>
-            <div className="form-grid">
-              <label className="field">
-                <span>Name</span>
-                <input
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  required
-                />
-              </label>
-              <label className="field">
-                <span>Strategy</span>
-                <input
-                  value={form.strategy}
-                  onChange={(e) => setForm((f) => ({ ...f, strategy: e.target.value }))}
-                />
-              </label>
-              <label className="field">
-                <span>Base currency</span>
-                <input
-                  value={form.base_currency}
-                  onChange={(e) => setForm((f) => ({ ...f, base_currency: e.target.value }))}
-                />
-              </label>
-              <label className="field">
-                <span>Status</span>
-                <select
-                  value={form.status}
-                  onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
-                >
-                  <option value="draft">Draft</option>
-                  <option value="active">Active</option>
-                  <option value="suspended">Suspended</option>
-                  <option value="closed">Closed</option>
-                </select>
-              </label>
-            </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: '1rem' }}>
-              <button type="submit" className="btn btn-primary">
-                Save changes
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={resetForm}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : null}
+        {renderFundFormModal()}
       </div>
     );
   }
 
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
-      <div>
-        <h1 className="display" style={{ margin: 0, fontSize: '2rem' }}>
-          Funds
-        </h1>
-        <p style={{ margin: '0.35rem 0 0', color: 'var(--ink-muted)' }}>
-          Open-ended unit trust funds — click a row for the fund hub.
-        </p>
+      <div className="page-header-row">
+        <div>
+          <h1 className="display" style={{ margin: 0, fontSize: '2rem' }}>
+            Funds
+          </h1>
+          <p style={{ margin: '0.35rem 0 0', color: 'var(--ink-muted)' }}>
+            Open-ended unit trust funds. Click a row for details or open the fund hub.
+          </p>
+        </div>
+        {canWrite ? (
+          <button type="button" className="btn btn-primary" onClick={openCreate}>
+            New fund
+          </button>
+        ) : null}
       </div>
-
-      {(can('funds.create') || can('funds.edit')) && (
-        <form className="card-surface" style={{ padding: '1.25rem' }} onSubmit={save}>
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
-            {editingId ? 'Edit fund' : 'Create fund'}
-          </h2>
-          <div className="form-grid">
-            {!editingId && (
-              <label className="field">
-                <span>Code (optional)</span>
-                <input
-                  value={form.code}
-                  onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
-                  placeholder="Auto FND-000001"
-                />
-              </label>
-            )}
-            <label className="field">
-              <span>Name</span>
-              <input
-                value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>Strategy</span>
-              <input
-                value={form.strategy}
-                onChange={(e) => setForm((f) => ({ ...f, strategy: e.target.value }))}
-              />
-            </label>
-            <label className="field">
-              <span>Base currency</span>
-              <input
-                value={form.base_currency}
-                onChange={(e) => setForm((f) => ({ ...f, base_currency: e.target.value }))}
-              />
-            </label>
-            <label className="field">
-              <span>Inception date</span>
-              <input
-                type="date"
-                value={form.inception_date}
-                onChange={(e) => setForm((f) => ({ ...f, inception_date: e.target.value }))}
-              />
-            </label>
-            <label className="field">
-              <span>Status</span>
-              <select
-                value={form.status}
-                onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
-              >
-                <option value="draft">Draft</option>
-                <option value="active">Active</option>
-                <option value="suspended">Suspended</option>
-                <option value="closed">Closed</option>
-              </select>
-            </label>
-            <label className="field" style={{ gridColumn: '1 / -1' }}>
-              <span>Description</span>
-              <textarea
-                value={form.description}
-                onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-                rows={2}
-              />
-            </label>
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary">
-              {editingId ? 'Save changes' : 'Create fund'}
-            </button>
-            {editingId ? (
-              <button type="button" className="btn btn-ghost" onClick={resetForm}>
-                Cancel
-              </button>
-            ) : null}
-          </div>
-        </form>
-      )}
 
       <div className="card-surface" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', gap: 8, marginBottom: '0.75rem' }}>
@@ -627,51 +795,61 @@ export const FundsPage: React.FC<Props> = ({ detailId }) => {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Code</th>
-                <th>Name</th>
+                <th>Fund</th>
                 <th>Strategy</th>
-                <th>Currency</th>
+                <th className="num">Units</th>
                 <th>Status</th>
-                <th />
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.id}
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => openHub(row.id)}
-                >
-                  <td>{row.code}</td>
-                  <td>{row.name}</td>
-                  <td>{row.strategy || '—'}</td>
-                  <td>{row.base_currency}</td>
-                  <td>
-                    <StatusBadge value={row.status} />
-                  </td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    <button type="button" className="btn btn-ghost" onClick={() => openHub(row.id)}>
-                      Open
-                    </button>
-                    {can('funds.edit') ? (
-                      <button type="button" className="btn btn-ghost" onClick={() => startEdit(row)}>
-                        Edit
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-              {!rows.length ? (
+              {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ color: 'var(--ink-muted)' }}>
+                  <td colSpan={4} style={{ color: 'var(--ink-muted)' }}>
                     No funds yet.
                   </td>
                 </tr>
-              ) : null}
+              ) : (
+                rows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="is-clickable"
+                    onClick={() => setDetail(row)}
+                  >
+                    <td>
+                      <div className="cell-stack">
+                        <span className="cell-stack__primary">{row.code}</span>
+                        <span className="cell-stack__secondary">{row.name}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="cell-stack">
+                        <span className="cell-stack__primary">{row.strategy || '—'}</span>
+                        <span className="cell-stack__secondary">{row.base_currency}</span>
+                      </div>
+                    </td>
+                    <td className="num">
+                      <span className="cell-stack__primary">{fmt(row.outstanding_units, 4)}</span>
+                    </td>
+                    <td>
+                      <div className="cell-stack">
+                        <StatusBadge value={row.status} />
+                        {row.inception_date ? (
+                          <span className="cell-stack__secondary">
+                            {fmtDate(row.inception_date)}
+                          </span>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {renderFundFormModal()}
+      {renderFundDetailModal()}
     </div>
   );
 };

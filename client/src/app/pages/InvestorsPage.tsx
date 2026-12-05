@@ -46,6 +46,14 @@ function fmt(n: unknown, digits = 2) {
   });
 }
 
+function fmtAddress(investor: any) {
+  return (
+    [investor.address_line1, investor.city, investor.state, investor.country]
+      .filter(Boolean)
+      .join(', ') || '—'
+  );
+}
+
 type Props = {
   detailId?: string | null;
 };
@@ -59,6 +67,8 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
   const [unitHolders, setUnitHolders] = useState<any[]>([]);
   const [uhForm, setUhForm] = useState({ fund_id: '', notes: '' });
   const [q, setQ] = useState('');
+  const [detail, setDetail] = useState<any | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
   const [hub, setHub] = useState<{
     investor: any;
     subscriptions: any[];
@@ -76,6 +86,10 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
       ]);
       setRows(investors);
       setFunds(fundRows);
+      setDetail((prev: any | null) => {
+        if (!prev) return null;
+        return investors.find((i: any) => i.id === prev.id) ?? prev;
+      });
     } catch (e: any) {
       await alertError('Investors', e.message);
     }
@@ -148,7 +162,33 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
     setUhForm({ fund_id: '', notes: '' });
   };
 
-  const startEdit = async (row: any) => {
+  const closeForm = () => {
+    setFormOpen(false);
+    resetForm();
+  };
+
+  const openCreate = () => {
+    setDetail(null);
+    resetForm();
+    setFormOpen(true);
+  };
+
+  useEffect(() => {
+    if (!detail && !formOpen) return;
+    document.body.classList.add('modal-open');
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (formOpen) closeForm();
+      else setDetail(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.classList.remove('modal-open');
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [detail, formOpen]);
+
+  const fillFormFromRow = (row: any) => {
     setEditingId(row.id);
     setForm({
       code: row.code || '',
@@ -172,13 +212,18 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
       status: row.status || 'active',
       notes: row.notes || ''
     });
+  };
+
+  const startEdit = async (row: any) => {
+    setDetail(null);
+    fillFormFromRow(row);
     try {
-      const detail = await api.investors.get(row.id);
-      setUnitHolders(detail.unit_holders || []);
+      const full = await api.investors.get(row.id);
+      setUnitHolders(full.unit_holders || []);
     } catch {
       setUnitHolders(row.unit_holders || []);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setFormOpen(true);
   };
 
   const openHub = (id: string) => {
@@ -214,6 +259,7 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
     };
     if (!editingId && form.code.trim()) payload.code = form.code.trim();
 
+    const savedId = editingId;
     try {
       if (editingId) {
         await api.investors.update(editingId, payload);
@@ -222,17 +268,26 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
         await api.investors.create(payload);
         await alertSuccess('Investor created');
       }
+      setFormOpen(false);
       resetForm();
       await load();
+      if (detailId && savedId === detailId) {
+        try {
+          const investor = await api.investors.get(detailId);
+          setHub((h) => (h ? { ...h, investor } : h));
+          setUnitHolders(investor.unit_holders || []);
+        } catch {
+          /* hub refresh optional */
+        }
+      }
     } catch (err: any) {
       await alertError(editingId ? 'Update failed' : 'Create failed', err.message);
     }
   };
 
-  const createUnitHolder = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const createUnitHolder = async () => {
     const investorId = detailId || editingId;
-    if (!investorId) return;
+    if (!investorId || !uhForm.fund_id) return;
     try {
       await api.unitHolders.create(investorId, {
         fund_id: uhForm.fund_id,
@@ -240,10 +295,10 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
       });
       await alertSuccess('Unit holder account opened');
       setUhForm({ fund_id: '', notes: '' });
-      const detail = await api.investors.get(investorId);
-      setUnitHolders(detail.unit_holders || []);
+      const full = await api.investors.get(investorId);
+      setUnitHolders(full.unit_holders || []);
       if (hub && hub.investor.id === investorId) {
-        setHub({ ...hub, investor: detail });
+        setHub({ ...hub, investor: full });
       }
       await load();
     } catch (err: any) {
@@ -251,18 +306,454 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
     }
   };
 
+  const canWrite = can('investors.create') || can('investors.edit');
+  const canEdit = can('investors.edit');
+
+  const renderUnitAccountsSection = () =>
+    editingId && can('investors.view') ? (
+      <section className="trade-form__section">
+        <h3 className="trade-form__section-title">Unit holder accounts</h3>
+        {can('investors.create') ? (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+              marginBottom: '0.75rem'
+            }}
+          >
+            <select
+              value={uhForm.fund_id}
+              onChange={(e) => setUhForm((f) => ({ ...f, fund_id: e.target.value }))}
+              style={{ minWidth: 220 }}
+            >
+              <option value="">Select fund…</option>
+              {funds
+                .filter((f) => f.status === 'active' || f.status === 'draft')
+                .map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.code} — {f.name}
+                  </option>
+                ))}
+            </select>
+            <input
+              placeholder="Notes (optional)"
+              value={uhForm.notes}
+              onChange={(e) => setUhForm((f) => ({ ...f, notes: e.target.value }))}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void createUnitHolder()}
+            >
+              Open account
+            </button>
+          </div>
+        ) : null}
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Fund</th>
+                <th className="num">Units</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {unitHolders.map((uh) => (
+                <tr key={uh.id}>
+                  <td>{uh.account_number}</td>
+                  <td>
+                    <div className="cell-stack">
+                      <span className="cell-stack__primary">{uh.fund?.code || uh.fund_id}</span>
+                      {uh.fund?.name ? (
+                        <span className="cell-stack__secondary">{uh.fund.name}</span>
+                      ) : null}
+                    </div>
+                  </td>
+                  <td className="num">{fmt(uh.unit_balance, 4)}</td>
+                  <td>
+                    <StatusBadge value={uh.status} />
+                  </td>
+                </tr>
+              ))}
+              {!unitHolders.length ? (
+                <tr>
+                  <td colSpan={4} style={{ color: 'var(--ink-muted)' }}>
+                    No unit holder accounts yet.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    ) : null;
+
+  const renderInvestorFormModal = () =>
+    formOpen ? (
+      <div
+        className="modal-backdrop modal-backdrop--trade"
+        role="presentation"
+        onClick={closeForm}
+      >
+        <div
+          className="modal modal--compose"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="investor-form-title"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <form className="trade-form trade-form--modal" onSubmit={save}>
+            <div className="trade-form__header">
+              <div>
+                <h2 id="investor-form-title" className="trade-form__title">
+                  {editingId ? 'Edit investor' : 'New investor'}
+                </h2>
+                <p className="trade-form__subtitle">Investor master, KYC, and bank details.</p>
+              </div>
+              <button type="button" className="btn btn-ghost" onClick={closeForm}>
+                Close
+              </button>
+            </div>
+
+            <div className="trade-form__sections">
+              <section className="trade-form__section">
+                <h3 className="trade-form__section-title">Identity</h3>
+                <div className="trade-form__grid trade-form__grid--2">
+                  {!editingId ? (
+                    <label className="field">
+                      <span>Code (optional)</span>
+                      <input
+                        value={form.code}
+                        onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
+                        placeholder="Auto INV-000001"
+                      />
+                    </label>
+                  ) : null}
+                  <label className="field" style={editingId ? { gridColumn: '1 / -1' } : undefined}>
+                    <span>Type</span>
+                    <select
+                      value={form.type}
+                      onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
+                    >
+                      <option value="individual">Individual</option>
+                      <option value="corporate">Corporate</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>Full name</span>
+                    <input
+                      value={form.full_name}
+                      onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
+                      required
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Legal name</span>
+                    <input
+                      value={form.legal_name}
+                      onChange={(e) => setForm((f) => ({ ...f, legal_name: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Status</span>
+                    <select
+                      value={form.status}
+                      onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
+                    >
+                      <option value="active">Active</option>
+                      <option value="inactive">Inactive</option>
+                      <option value="suspended">Suspended</option>
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+              <section className="trade-form__section">
+                <h3 className="trade-form__section-title">Contact</h3>
+                <div className="trade-form__grid trade-form__grid--2">
+                  <label className="field">
+                    <span>Email</span>
+                    <input
+                      value={form.email}
+                      onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Phone</span>
+                    <input
+                      value={form.phone}
+                      onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field" style={{ gridColumn: '1 / -1' }}>
+                    <span>Address line</span>
+                    <input
+                      value={form.address_line1}
+                      onChange={(e) => setForm((f) => ({ ...f, address_line1: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>City</span>
+                    <input
+                      value={form.city}
+                      onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>State</span>
+                    <input
+                      value={form.state}
+                      onChange={(e) => setForm((f) => ({ ...f, state: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Country</span>
+                    <input
+                      value={form.country}
+                      onChange={(e) => setForm((f) => ({ ...f, country: e.target.value }))}
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="trade-form__section">
+                <h3 className="trade-form__section-title">KYC</h3>
+                <div className="trade-form__grid trade-form__grid--2">
+                  <label className="field">
+                    <span>Tax ID</span>
+                    <input
+                      value={form.tax_id}
+                      onChange={(e) => setForm((f) => ({ ...f, tax_id: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>KYC status</span>
+                    <select
+                      value={form.kyc_status}
+                      onChange={(e) => setForm((f) => ({ ...f, kyc_status: e.target.value }))}
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="in_review">In review</option>
+                      <option value="verified">Verified</option>
+                      <option value="rejected">Rejected</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>ID type</span>
+                    <input
+                      value={form.id_type}
+                      onChange={(e) => setForm((f) => ({ ...f, id_type: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>ID number</span>
+                    <input
+                      value={form.id_number}
+                      onChange={(e) => setForm((f) => ({ ...f, id_number: e.target.value }))}
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="trade-form__section">
+                <h3 className="trade-form__section-title">Bank details</h3>
+                <div className="trade-form__grid trade-form__grid--2">
+                  <label className="field">
+                    <span>Bank name</span>
+                    <input
+                      value={form.bank_name}
+                      onChange={(e) => setForm((f) => ({ ...f, bank_name: e.target.value }))}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Account name</span>
+                    <input
+                      value={form.bank_account_name}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, bank_account_name: e.target.value }))
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Account number</span>
+                    <input
+                      value={form.bank_account_number}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, bank_account_number: e.target.value }))
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>Sort code</span>
+                    <input
+                      value={form.bank_sort_code}
+                      onChange={(e) => setForm((f) => ({ ...f, bank_sort_code: e.target.value }))}
+                    />
+                  </label>
+                </div>
+              </section>
+
+              <section className="trade-form__section">
+                <h3 className="trade-form__section-title">Notes</h3>
+                <label className="field">
+                  <span>Internal notes</span>
+                  <textarea
+                    value={form.notes}
+                    onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                    rows={2}
+                  />
+                </label>
+              </section>
+
+              {renderUnitAccountsSection()}
+            </div>
+
+            <div className="trade-form__footer">
+              <button type="button" className="btn btn-ghost" onClick={closeForm}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary">
+                {editingId ? 'Save changes' : 'Create investor'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    ) : null;
+
+  const renderInvestorDetailModal = () =>
+    detail && !detailId ? (
+      <div
+        className="modal-backdrop modal-backdrop--trade"
+        role="presentation"
+        onClick={() => setDetail(null)}
+      >
+        <div
+          className="modal modal--trade"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="investor-detail-title"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="trade-modal__hero">
+            <div className="trade-modal__top">
+              <div className="trade-modal__meta">
+                <StatusBadge value={detail.kyc_status} />
+                <StatusBadge value={detail.status} />
+                <span className="trade-modal__code">{detail.code}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                style={{ padding: '0.25rem 0.55rem', fontSize: '0.8rem' }}
+                onClick={() => setDetail(null)}
+              >
+                Close
+              </button>
+            </div>
+
+            <h2 id="investor-detail-title" className="trade-modal__asset">
+              {detail.full_name || 'Investor'}
+            </h2>
+            <p className="trade-modal__story">
+              <span style={{ textTransform: 'capitalize' }}>{detail.type || 'individual'}</span>
+              {detail.email ? ` · ${detail.email}` : ''}
+              {detail.phone ? ` · ${detail.phone}` : ''}
+            </p>
+
+            <div className="trade-modal__amount">
+              <span className="trade-modal__amount-label">KYC</span>
+              <div className="trade-modal__amount-value" style={{ fontSize: '1.25rem' }}>
+                <StatusBadge value={detail.kyc_status} />
+              </div>
+            </div>
+          </div>
+
+          <div className="trade-modal__body">
+            <dl className="trade-modal__rows">
+              <div>
+                <dt>Legal name</dt>
+                <dd>{detail.legal_name || '—'}</dd>
+              </div>
+              <div>
+                <dt>Tax ID</dt>
+                <dd>{detail.tax_id || '—'}</dd>
+              </div>
+              <div>
+                <dt>ID document</dt>
+                <dd>
+                  {detail.id_type || '—'}
+                  {detail.id_number ? ` ${detail.id_number}` : ''}
+                </dd>
+              </div>
+              <div>
+                <dt>Address</dt>
+                <dd>{fmtAddress(detail)}</dd>
+              </div>
+              <div>
+                <dt>Bank</dt>
+                <dd>
+                  {detail.bank_name || '—'}
+                  {detail.bank_account_number ? ` · ${detail.bank_account_number}` : ''}
+                </dd>
+              </div>
+              <div>
+                <dt>Account name</dt>
+                <dd>{detail.bank_account_name || '—'}</dd>
+              </div>
+              {detail.notes?.trim() ? (
+                <div>
+                  <dt>Notes</dt>
+                  <dd>{detail.notes}</dd>
+                </div>
+              ) : null}
+            </dl>
+          </div>
+
+          <div className="modal__footer trade-modal__footer">
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                setDetail(null);
+                openHub(detail.id);
+              }}
+            >
+              Open investor hub
+            </button>
+            {canEdit ? (
+              <button type="button" className="btn btn-primary" onClick={() => void startEdit(detail)}>
+                Edit
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    ) : null;
+
   if (detailId) {
     if (hubLoading && !hub) {
-      return <p style={{ color: 'var(--ink-muted)' }}>Loading investor hub…</p>;
+      return (
+        <>
+          <p style={{ color: 'var(--ink-muted)' }}>Loading investor hub…</p>
+          {renderInvestorFormModal()}
+        </>
+      );
     }
     if (!hub) {
       return (
-        <div className="card-surface" style={{ padding: '1.25rem' }}>
-          <button type="button" className="btn btn-ghost" onClick={closeHub}>
-            ← Back to investors
-          </button>
-          <p style={{ color: 'var(--ink-muted)' }}>Investor not found.</p>
-        </div>
+        <>
+          <div className="card-surface" style={{ padding: '1.25rem' }}>
+            <button type="button" className="btn btn-ghost" onClick={closeHub}>
+              ← Back to investors
+            </button>
+            <p style={{ color: 'var(--ink-muted)' }}>Investor not found.</p>
+          </div>
+          {renderInvestorFormModal()}
+        </>
       );
     }
     const { investor, subscriptions, redemptions, ledger } = hub;
@@ -289,7 +780,7 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
               <StatusBadge value={investor.status} />
             </p>
           </div>
-          {can('investors.edit') ? (
+          {canEdit ? (
             <button type="button" className="btn btn-ghost" onClick={() => void startEdit(investor)}>
               Edit master
             </button>
@@ -373,11 +864,7 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
               <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', textTransform: 'uppercase' }}>
                 Address
               </div>
-              <div>
-                {[investor.address_line1, investor.city, investor.state, investor.country]
-                  .filter(Boolean)
-                  .join(', ') || '—'}
-              </div>
+              <div>{fmtAddress(investor)}</div>
             </div>
           </div>
         ) : null}
@@ -386,7 +873,10 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
           <div className="card-surface" style={{ padding: '1.25rem' }}>
             {can('investors.create') ? (
               <form
-                onSubmit={createUnitHolder}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void createUnitHolder();
+                }}
                 style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: '1rem' }}
               >
                 <select
@@ -597,206 +1087,28 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
           </div>
         ) : null}
 
-        {editingId === investor.id ? (
-          <form className="card-surface" style={{ padding: '1.25rem' }} onSubmit={save}>
-            <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>Edit investor</h2>
-            <div className="form-grid">
-              <label className="field">
-                <span>Full name</span>
-                <input
-                  value={form.full_name}
-                  onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
-                  required
-                />
-              </label>
-              <label className="field">
-                <span>KYC status</span>
-                <select
-                  value={form.kyc_status}
-                  onChange={(e) => setForm((f) => ({ ...f, kyc_status: e.target.value }))}
-                >
-                  <option value="pending">Pending</option>
-                  <option value="in_review">In review</option>
-                  <option value="verified">Verified</option>
-                  <option value="rejected">Rejected</option>
-                </select>
-              </label>
-              <label className="field">
-                <span>Status</span>
-                <select
-                  value={form.status}
-                  onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                  <option value="suspended">Suspended</option>
-                </select>
-              </label>
-            </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: '1rem' }}>
-              <button type="submit" className="btn btn-primary">
-                Save changes
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={resetForm}>
-                Cancel
-              </button>
-            </div>
-          </form>
-        ) : null}
+        {renderInvestorFormModal()}
       </div>
     );
   }
 
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
-      <div>
-        <h1 className="display" style={{ margin: 0, fontSize: '2rem' }}>
-          Investors
-        </h1>
-        <p style={{ margin: '0.35rem 0 0', color: 'var(--ink-muted)' }}>
-          Investor masters and unit accounts — click a row for the investor hub.
-        </p>
-      </div>
-
-      {(can('investors.create') || can('investors.edit')) && (
-        <form className="card-surface" style={{ padding: '1.25rem' }} onSubmit={save}>
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>
-            {editingId ? 'Edit investor' : 'Create investor'}
-          </h2>
-          <div className="form-grid">
-            {!editingId && (
-              <label className="field">
-                <span>Code (optional)</span>
-                <input
-                  value={form.code}
-                  onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
-                  placeholder="Auto INV-000001"
-                />
-              </label>
-            )}
-            <label className="field">
-              <span>Type</span>
-              <select
-                value={form.type}
-                onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}
-              >
-                <option value="individual">Individual</option>
-                <option value="corporate">Corporate</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Full name</span>
-              <input
-                value={form.full_name}
-                onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>Email</span>
-              <input
-                value={form.email}
-                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-              />
-            </label>
-            <label className="field">
-              <span>KYC status</span>
-              <select
-                value={form.kyc_status}
-                onChange={(e) => setForm((f) => ({ ...f, kyc_status: e.target.value }))}
-              >
-                <option value="pending">Pending</option>
-                <option value="in_review">In review</option>
-                <option value="verified">Verified</option>
-                <option value="rejected">Rejected</option>
-              </select>
-            </label>
-            <label className="field">
-              <span>Status</span>
-              <select
-                value={form.status}
-                onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="suspended">Suspended</option>
-              </select>
-            </label>
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary">
-              {editingId ? 'Save changes' : 'Create investor'}
-            </button>
-            {editingId ? (
-              <button type="button" className="btn btn-ghost" onClick={resetForm}>
-                Cancel
-              </button>
-            ) : null}
-          </div>
-        </form>
-      )}
-
-      {editingId && can('investors.view') ? (
-        <div className="card-surface" style={{ padding: '1.25rem' }}>
-          <h2 style={{ marginTop: 0, fontSize: '1.15rem' }}>Unit holder accounts</h2>
-          {can('investors.create') ? (
-            <form
-              onSubmit={createUnitHolder}
-              style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: '1rem' }}
-            >
-              <select
-                value={uhForm.fund_id}
-                onChange={(e) => setUhForm((f) => ({ ...f, fund_id: e.target.value }))}
-                required
-                style={{ minWidth: 220 }}
-              >
-                <option value="">Select fund…</option>
-                {funds
-                  .filter((f) => f.status === 'active' || f.status === 'draft')
-                  .map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.code} — {f.name}
-                    </option>
-                  ))}
-              </select>
-              <button type="submit" className="btn btn-primary">
-                Open account
-              </button>
-            </form>
-          ) : null}
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Account</th>
-                  <th>Fund</th>
-                  <th className="num">Units</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {unitHolders.map((uh) => (
-                  <tr key={uh.id}>
-                    <td>{uh.account_number}</td>
-                    <td>{uh.fund?.code || uh.fund_id}</td>
-                    <td className="num">{uh.unit_balance ?? 0}</td>
-                    <td>
-                      <StatusBadge value={uh.status} />
-                    </td>
-                  </tr>
-                ))}
-                {!unitHolders.length ? (
-                  <tr>
-                    <td colSpan={4} style={{ color: 'var(--ink-muted)' }}>
-                      No unit holder accounts yet.
-                    </td>
-                  </tr>
-                ) : null}
-              </tbody>
-            </table>
-          </div>
+      <div className="page-header-row">
+        <div>
+          <h1 className="display" style={{ margin: 0, fontSize: '2rem' }}>
+            Investors
+          </h1>
+          <p style={{ margin: '0.35rem 0 0', color: 'var(--ink-muted)' }}>
+            Investor masters and unit accounts. Click a row for details or open the investor hub.
+          </p>
         </div>
-      ) : null}
+        {canWrite ? (
+          <button type="button" className="btn btn-primary" onClick={openCreate}>
+            New investor
+          </button>
+        ) : null}
+      </div>
 
       <div className="card-surface" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', gap: 8, marginBottom: '0.75rem' }}>
@@ -814,57 +1126,53 @@ export const InvestorsPage: React.FC<Props> = ({ detailId }) => {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Code</th>
-                <th>Name</th>
-                <th>Type</th>
+                <th>Investor</th>
+                <th>Contact</th>
                 <th>KYC</th>
                 <th>Status</th>
-                <th />
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.id}
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => openHub(row.id)}
-                >
-                  <td>{row.code}</td>
-                  <td>{row.full_name}</td>
-                  <td style={{ textTransform: 'capitalize' }}>{row.type}</td>
-                  <td>
-                    <StatusBadge value={row.kyc_status} />
-                  </td>
-                  <td>
-                    <StatusBadge value={row.status} />
-                  </td>
-                  <td onClick={(e) => e.stopPropagation()}>
-                    <button type="button" className="btn btn-ghost" onClick={() => openHub(row.id)}>
-                      Open
-                    </button>
-                    {can('investors.edit') ? (
-                      <button
-                        type="button"
-                        className="btn btn-ghost"
-                        onClick={() => void startEdit(row)}
-                      >
-                        Edit
-                      </button>
-                    ) : null}
-                  </td>
-                </tr>
-              ))}
-              {!rows.length ? (
+              {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={6} style={{ color: 'var(--ink-muted)' }}>
+                  <td colSpan={4} style={{ color: 'var(--ink-muted)' }}>
                     No investors yet.
                   </td>
                 </tr>
-              ) : null}
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.id} className="is-clickable" onClick={() => setDetail(row)}>
+                    <td>
+                      <div className="cell-stack">
+                        <span className="cell-stack__primary">{row.code}</span>
+                        <span className="cell-stack__secondary">{row.full_name}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="cell-stack">
+                        <span className="cell-stack__primary">{row.email || '—'}</span>
+                        <span className="cell-stack__secondary">
+                          <span style={{ textTransform: 'capitalize' }}>{row.type}</span>
+                          {row.phone ? ` · ${row.phone}` : ''}
+                        </span>
+                      </div>
+                    </td>
+                    <td>
+                      <StatusBadge value={row.kyc_status} />
+                    </td>
+                    <td>
+                      <StatusBadge value={row.status} />
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
       </div>
+
+      {renderInvestorFormModal()}
+      {renderInvestorDetailModal()}
     </div>
   );
 };
