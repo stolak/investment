@@ -24,19 +24,31 @@ import { UnitPricingPage } from './pages/UnitPricingPage';
 import { IntegrationsPage } from './pages/IntegrationsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ApprovalsPage } from './pages/ApprovalsPage';
+import { HowItWorksPage } from './pages/HowItWorksPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
-import { getRouteFromLocation, ROUTES, ROUTE_TITLES, setRouteInLocation } from './routes';
+import {
+  getRouteFromLocation,
+  getRouteParam,
+  ROUTES,
+  ROUTE_TITLES,
+  setRouteInLocation
+} from './routes';
 import { APP_NAME } from './utils/env';
 import { api } from './utils/api';
 
 export const App: React.FC = () => {
   const { user, loading, isAuthenticated, logout, can } = useAuth();
   const [route, setRoute] = useState(() => getRouteFromLocation() || ROUTES.DASHBOARD);
+  const [routeParam, setRouteParam] = useState(() => getRouteParam());
   const [navOpen, setNavOpen] = useState(false);
   const [pendingApprovals, setPendingApprovals] = useState(0);
 
   useEffect(() => {
-    const onHash = () => setRoute(getRouteFromLocation() || ROUTES.DASHBOARD);
+    const onHash = () => {
+      setRoute(getRouteFromLocation() || ROUTES.DASHBOARD);
+      setRouteParam(getRouteParam());
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -74,8 +86,9 @@ export const App: React.FC = () => {
   }, [isAuthenticated, can, route]);
 
   const navigate = (next: string) => {
-    setRoute(next);
     setRouteInLocation(next);
+    setRoute(getRouteFromLocation() || next.split('/')[0] || ROUTES.DASHBOARD);
+    setRouteParam(getRouteParam());
     setNavOpen(false);
   };
 
@@ -95,6 +108,16 @@ export const App: React.FC = () => {
   switch (route) {
     case ROUTES.DASHBOARD:
       content = <DashboardPage />;
+      break;
+    case ROUTES.APPROVALS:
+      content = can('dashboard.view') ? (
+        <ApprovalsPage />
+      ) : (
+        <PlaceholderPage title="Approvals" description="You do not have permission to view approvals." />
+      );
+      break;
+    case ROUTES.HOW_IT_WORKS:
+      content = <HowItWorksPage />;
       break;
     case ROUTES.USERS:
       content = can('users.view') ? (
@@ -119,14 +142,14 @@ export const App: React.FC = () => {
       break;
     case ROUTES.INVESTORS:
       content = can('investors.view') ? (
-        <InvestorsPage />
+        <InvestorsPage detailId={routeParam} />
       ) : (
         <PlaceholderPage title="Investors" description="You do not have permission to view investors." />
       );
       break;
     case ROUTES.FUNDS:
       content = can('funds.view') ? (
-        <FundsPage />
+        <FundsPage detailId={routeParam} />
       ) : (
         <PlaceholderPage title="Funds" description="You do not have permission to view funds." />
       );
@@ -337,7 +360,7 @@ export const App: React.FC = () => {
                 type="button"
                 className="btn btn-ghost"
                 title="Pending approvals"
-                onClick={() => navigate(ROUTES.DASHBOARD)}
+                onClick={() => navigate(ROUTES.APPROVALS)}
                 style={{ position: 'relative' }}
               >
                 Approvals

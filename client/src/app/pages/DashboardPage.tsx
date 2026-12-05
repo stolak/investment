@@ -15,7 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { api } from '../utils/api';
 import { alertError } from '../utils/alerts';
-import { setRouteInLocation } from '../routes';
+import { ROUTES, setRouteInLocation } from '../routes';
 
 const PIE_COLORS = ['#0f766e', '#1e3a5f', '#b45309', '#64748b', '#0ea5e9', '#854d0e', '#475569'];
 
@@ -43,13 +43,18 @@ type Summary = {
   calculation_notes: string[];
 };
 
-const QUEUE_LINKS: { key: keyof Summary['queues']; label: string; route: string }[] = [
-  { key: 'pending_transactions', label: 'Pending transactions', route: 'transactions' },
-  { key: 'pending_subscriptions', label: 'Pending subscriptions', route: 'subscriptions' },
-  { key: 'pending_redemptions', label: 'Pending redemptions', route: 'redemptions' },
-  { key: 'pending_nav', label: 'Pending NAV approvals', route: 'nav' },
-  { key: 'failed_syncs', label: 'Failed syncs', route: 'integrations' },
-  { key: 'open_capital_calls', label: 'Open capital calls', route: 'capital_calls' }
+const QUEUE_LINKS: {
+  key: keyof Summary['queues'];
+  label: string;
+  route: string;
+  primary?: boolean;
+}[] = [
+  { key: 'pending_subscriptions', label: 'Pending subscriptions', route: ROUTES.SUBSCRIPTIONS, primary: true },
+  { key: 'pending_redemptions', label: 'Pending redemptions', route: ROUTES.REDEMPTIONS, primary: true },
+  { key: 'pending_nav', label: 'Pending NAV approvals', route: ROUTES.NAV, primary: true },
+  { key: 'pending_transactions', label: 'Pending portfolio trades', route: ROUTES.TRANSACTIONS },
+  { key: 'failed_syncs', label: 'Failed syncs', route: ROUTES.INTEGRATIONS },
+  { key: 'open_capital_calls', label: 'Open capital calls (PE)', route: ROUTES.CAPITAL_CALLS }
 ];
 
 export const DashboardPage: React.FC = () => {
@@ -113,6 +118,10 @@ export const DashboardPage: React.FC = () => {
     nav: f.nav,
     as_of: f.as_of
   }));
+  const needsActionTotal = QUEUE_LINKS.reduce(
+    (sum, q) => sum + (data?.queues?.[q.key] ?? 0),
+    0
+  );
 
   return (
     <div style={{ display: 'grid', gap: '1.25rem' }}>
@@ -122,8 +131,92 @@ export const DashboardPage: React.FC = () => {
         </h1>
         <p style={{ margin: '0.35rem 0 0', color: 'var(--ink-muted)' }}>
           Welcome{user?.full_name ? `, ${user.full_name}` : ''}.{' '}
-          {organisation?.name || 'Zigma-Alpha'} — KPIs from live database calculations.
+          {organisation?.name || 'Zigma-Alpha'} — unit trust operations at a glance.
         </p>
+      </div>
+
+      <div
+        className="card-surface"
+        style={{
+          padding: '0.95rem 1.15rem',
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 12,
+          alignItems: 'center',
+          background:
+            'linear-gradient(135deg, color-mix(in srgb, #0c2d48 8%, transparent), color-mix(in srgb, #0d9488 10%, transparent))'
+        }}
+      >
+        <div style={{ flex: 1, minWidth: 220 }}>
+          <strong>Unit trust happy path:</strong> Fund → Investor → Valuation → Publish NAV →
+          Subscribe/Redeem at published price → Approve &amp; post.
+        </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setRouteInLocation(ROUTES.HOW_IT_WORKS)}
+        >
+          How it works →
+        </button>
+      </div>
+
+      <div>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'baseline',
+            marginBottom: '0.65rem'
+          }}
+        >
+          <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Needs action</h2>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setRouteInLocation(ROUTES.APPROVALS)}
+          >
+            Approvals queue ({needsActionTotal}) →
+          </button>
+        </div>
+        <div
+          style={{
+            display: 'grid',
+            gap: '0.85rem',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))'
+          }}
+        >
+          {QUEUE_LINKS.map((q) => {
+            const count = data?.queues?.[q.key] ?? 0;
+            return (
+              <button
+                key={q.key}
+                type="button"
+                className="card-surface"
+                onClick={() => setRouteInLocation(q.route)}
+                style={{
+                  padding: '1.05rem 1.1rem',
+                  textAlign: 'left',
+                  cursor: 'pointer',
+                  border:
+                    count > 0 && q.primary
+                      ? '1px solid color-mix(in srgb, var(--teal, #0d9488) 50%, transparent)'
+                      : undefined
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: '1.85rem',
+                    fontWeight: 700,
+                    color: count > 0 ? 'var(--teal, #0d9488)' : 'var(--ink-muted)'
+                  }}
+                >
+                  {count}
+                </div>
+                <div style={{ fontSize: '0.9rem', marginTop: 4 }}>{q.label}</div>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="kpi-grid">
@@ -255,82 +348,36 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gap: '1rem',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))'
-        }}
-      >
-        <div className="card-surface" style={{ padding: '1.1rem' }}>
-          <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>Work queues</h2>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {QUEUE_LINKS.map((q) => {
-              const count = data?.queues?.[q.key] ?? 0;
-              return (
-                <li
-                  key={q.key}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '0.55rem 0',
-                    borderBottom: '1px solid var(--line)'
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    style={{ padding: 0, fontWeight: 500 }}
-                    onClick={() => setRouteInLocation(q.route)}
-                  >
-                    {q.label}
-                  </button>
-                  <span
-                    style={{
-                      fontWeight: 600,
-                      color: count > 0 ? 'var(--teal, #0d9488)' : 'var(--ink-muted)'
-                    }}
-                  >
-                    {count}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-
-        <div className="card-surface" style={{ padding: '1.1rem' }}>
-          <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>Recent posted transactions</h2>
-          {!data?.recent_transactions?.length ? (
-            <p style={{ color: 'var(--ink-muted)', margin: 0 }}>
-              No posted investment transactions yet.
-            </p>
-          ) : (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Code</th>
-                    <th>Type</th>
-                    <th>Asset</th>
-                    <th className="num">Net</th>
+      <div className="card-surface" style={{ padding: '1.1rem' }}>
+        <h2 style={{ marginTop: 0, fontSize: '1.05rem' }}>Recent posted transactions</h2>
+        {!data?.recent_transactions?.length ? (
+          <p style={{ color: 'var(--ink-muted)', margin: 0 }}>
+            No posted investment transactions yet.
+          </p>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Type</th>
+                  <th>Asset</th>
+                  <th className="num">Net</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.recent_transactions.map((t) => (
+                  <tr key={t.id}>
+                    <td>{t.code}</td>
+                    <td style={{ textTransform: 'uppercase' }}>{t.txn_type}</td>
+                    <td>{t.asset?.code || '—'}</td>
+                    <td className="num">{fmt(t.net_amount)}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {data.recent_transactions.map((t) => (
-                    <tr key={t.id}>
-                      <td>{t.code}</td>
-                      <td style={{ textTransform: 'uppercase' }}>{t.txn_type}</td>
-                      <td>{t.asset?.code || '—'}</td>
-                      <td className="num">{fmt(t.net_amount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {data?.calculation_notes?.length ? (

@@ -1,6 +1,20 @@
 # Implementation Progress — Zigma-Alpha IMS
 
-**Last updated:** 2026-12-05 (Phases 6–7 complete)
+**Last updated:** 2026-12-05 (Unit Trust UX overhaul)
+
+## Unit Trust UX overhaul (complete)
+
+| Area | Status | Notes |
+|------|--------|-------|
+| Sidebar IA | Done | Today / Funds & portfolios / Investors & dealing / Valuation & NAV / Books & admin / Advanced (PE) demoted |
+| Routes | Done | `approvals`, `how-it-works`; `getRouteParam` for `#/funds/<id>` and `#/investors/<id>` hubs |
+| Fund hub | Done | Overview (NAV/units), holders, recent sub/red, portfolios, NAV links |
+| Investor hub | Done | KYC overview, unit accounts, dealing, ledger snippet, statement link |
+| NAV-linked dealing | Done | Server `getPublishedUnitPrice` / `resolveDealingUnitPrice`; sub/red create default to published price; client auto-fill + units preview + empty-NAV CTA |
+| Dashboard | Done | Needs-action cards first; happy-path tip → How it works; then KPIs/charts |
+| Approvals + How it works | Done | ApprovalsPage from dashboard queues; HowItWorksPage steps |
+| Docs | Done | `docs/user-guide.md` operator guide |
+| PE backend | Unchanged | Capital calls / distributions / dividends APIs retained; UI under Advanced only |
 
 ## Phase 7 — Hardening (complete)
 
@@ -64,7 +78,7 @@
 
 ### Domain notes
 
-- Subscription dealing `unit_price` remains manual unless client wires published unit price.
+- Subscription/redemption dealing defaults to published `UnitPrice` (nav_publish); see Unit Trust UX overhaul.
 - Phase 4 skips auto-booking unrealised P&L to GL (`journalEntryId` unused by default).
 
 ## Phase 0–3 hardening (audit fixes)

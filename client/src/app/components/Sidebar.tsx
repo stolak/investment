@@ -1,6 +1,8 @@
 import React from 'react';
 import {
   LayoutDashboard,
+  ClipboardCheck,
+  HelpCircle,
   Briefcase,
   Landmark,
   Layers,
@@ -30,6 +32,8 @@ import { useAuth } from '../context/AuthContext';
 
 const ICONS: Record<string, React.ComponentType<{ size?: number }>> = {
   LayoutDashboard,
+  ClipboardCheck,
+  HelpCircle,
   Briefcase,
   Landmark,
   Layers,
@@ -61,48 +65,54 @@ type NavItem = {
   perm: string | string[];
 };
 
-const NAV: Array<{ section: string; items: NavItem[] }> = [
+type NavGroup = {
+  section: string;
+  items: NavItem[];
+  /** Visually demoted secondary section */
+  secondary?: boolean;
+};
+
+const NAV: NavGroup[] = [
   {
-    section: 'Overview',
+    section: 'Today',
     items: [
       {
         route: ROUTES.DASHBOARD,
         label: 'Dashboard',
         icon: 'LayoutDashboard',
         perm: ['dashboard.view', 'reports.view']
+      },
+      {
+        route: ROUTES.APPROVALS,
+        label: 'Approvals queue',
+        icon: 'ClipboardCheck',
+        perm: ['dashboard.view', 'reports.view']
+      },
+      {
+        route: ROUTES.HOW_IT_WORKS,
+        label: 'How it works',
+        icon: 'HelpCircle',
+        perm: ['dashboard.view', 'reports.view', 'funds.view', 'investors.view']
       }
     ]
   },
   {
-    section: 'Investment Management',
+    section: 'Funds & portfolios',
     items: [
+      { route: ROUTES.FUNDS, label: 'Funds', icon: 'PieChart', perm: 'funds.view' },
       { route: ROUTES.PORTFOLIOS, label: 'Portfolios', icon: 'Briefcase', perm: 'portfolios.view' },
-      { route: ROUTES.ASSETS, label: 'Asset Register', icon: 'Landmark', perm: 'assets.view' },
       { route: ROUTES.HOLDINGS, label: 'Holdings', icon: 'Layers', perm: 'holdings.view' },
       {
         route: ROUTES.TRANSACTIONS,
-        label: 'Transactions',
+        label: 'Portfolio trades',
         icon: 'ArrowLeftRight',
         perm: 'transactions.view'
       },
-      { route: ROUTES.VALUATIONS, label: 'Valuation', icon: 'LineChart', perm: 'valuations.view' }
+      { route: ROUTES.ASSETS, label: 'Assets', icon: 'Landmark', perm: 'assets.view' }
     ]
   },
   {
-    section: 'Fund Management',
-    items: [
-      { route: ROUTES.FUNDS, label: 'Funds', icon: 'PieChart', perm: 'funds.view' },
-      { route: ROUTES.NAV, label: 'NAV Management', icon: 'Calculator', perm: 'nav.view' },
-      {
-        route: ROUTES.UNIT_PRICING,
-        label: 'Unit Pricing',
-        icon: 'BadgeDollarSign',
-        perm: 'unit_pricing.view'
-      }
-    ]
-  },
-  {
-    section: 'Investor Management',
+    section: 'Investors & dealing',
     items: [
       { route: ROUTES.INVESTORS, label: 'Investors', icon: 'Users', perm: 'investors.view' },
       {
@@ -120,7 +130,34 @@ const NAV: Array<{ section: string; items: NavItem[] }> = [
     ]
   },
   {
-    section: 'Capital Management',
+    section: 'Valuation & NAV',
+    items: [
+      { route: ROUTES.VALUATIONS, label: 'Market prices / Valuation', icon: 'LineChart', perm: 'valuations.view' },
+      { route: ROUTES.NAV, label: 'NAV', icon: 'Calculator', perm: 'nav.view' },
+      {
+        route: ROUTES.UNIT_PRICING,
+        label: 'Unit prices',
+        icon: 'BadgeDollarSign',
+        perm: 'unit_pricing.view'
+      }
+    ]
+  },
+  {
+    section: 'Books & admin',
+    secondary: true,
+    items: [
+      { route: ROUTES.ACCOUNTING, label: 'Accounting', icon: 'BookOpen', perm: 'accounting.view' },
+      { route: ROUTES.REPORTS, label: 'Reports', icon: 'BarChart3', perm: 'reports.view' },
+      { route: ROUTES.INTEGRATIONS, label: 'Integrations', icon: 'Plug', perm: 'integrations.view' },
+      { route: ROUTES.USERS, label: 'Users', icon: 'UserCog', perm: 'users.view' },
+      { route: ROUTES.ROLES, label: 'Roles', icon: 'Shield', perm: 'roles.view' },
+      { route: ROUTES.SETTINGS, label: 'Settings', icon: 'Settings', perm: 'settings.view' },
+      { route: ROUTES.AUDIT, label: 'Audit', icon: 'ScrollText', perm: 'audit.view' }
+    ]
+  },
+  {
+    section: 'Advanced (PE)',
+    secondary: true,
     items: [
       {
         route: ROUTES.CAPITAL_CALLS,
@@ -132,7 +169,7 @@ const NAV: Array<{ section: string; items: NavItem[] }> = [
         route: ROUTES.CONTRIBUTIONS,
         label: 'Contributions',
         icon: 'HandCoins',
-        perm: 'contributions.view'
+        perm: ['contributions.view', 'capital_calls.view']
       },
       {
         route: ROUTES.DISTRIBUTIONS,
@@ -141,29 +178,6 @@ const NAV: Array<{ section: string; items: NavItem[] }> = [
         perm: 'distributions.view'
       },
       { route: ROUTES.DIVIDENDS, label: 'Dividends', icon: 'Coins', perm: 'dividends.view' }
-    ]
-  },
-  {
-    section: 'Accounting',
-    items: [{ route: ROUTES.ACCOUNTING, label: 'Accounting', icon: 'BookOpen', perm: 'accounting.view' }]
-  },
-  {
-    section: 'Reports',
-    items: [{ route: ROUTES.REPORTS, label: 'Reports', icon: 'BarChart3', perm: 'reports.view' }]
-  },
-  {
-    section: 'Integrations',
-    items: [
-      { route: ROUTES.INTEGRATIONS, label: 'Integrations', icon: 'Plug', perm: 'integrations.view' }
-    ]
-  },
-  {
-    section: 'Administration',
-    items: [
-      { route: ROUTES.USERS, label: 'Users', icon: 'UserCog', perm: 'users.view' },
-      { route: ROUTES.ROLES, label: 'Roles & Permissions', icon: 'Shield', perm: 'roles.view' },
-      { route: ROUTES.SETTINGS, label: 'Settings', icon: 'Settings', perm: 'settings.view' },
-      { route: ROUTES.AUDIT, label: 'Audit Log', icon: 'ScrollText', perm: 'audit.view' }
     ]
   }
 ];
@@ -202,14 +216,14 @@ export const Sidebar: React.FC<Props> = ({ route, onNavigate }) => {
           );
           if (!items.length) return null;
           return (
-            <div key={group.section}>
+            <div key={group.section} style={group.secondary ? { opacity: 0.78 } : undefined}>
               <div
                 style={{
                   padding: '0.25rem 0.55rem 0.45rem',
                   fontSize: '0.68rem',
                   letterSpacing: '0.08em',
                   textTransform: 'uppercase',
-                  opacity: 0.55
+                  opacity: group.secondary ? 0.42 : 0.55
                 }}
               >
                 {group.section}
@@ -232,15 +246,18 @@ export const Sidebar: React.FC<Props> = ({ route, onNavigate }) => {
                         border: 'none',
                         cursor: 'pointer',
                         borderRadius: 10,
-                        padding: '0.55rem 0.65rem',
+                        padding: group.secondary ? '0.45rem 0.65rem' : '0.55rem 0.65rem',
                         color: active ? '#fff' : 'rgba(255,255,255,0.82)',
                         background: active
                           ? 'linear-gradient(135deg, #0c2d48, #0d9488)'
-                          : 'transparent'
+                          : 'transparent',
+                        fontSize: group.secondary ? '0.84rem' : undefined
                       }}
                     >
-                      <Icon size={16} />
-                      <span style={{ fontSize: '0.9rem' }}>{item.label}</span>
+                      <Icon size={group.secondary ? 15 : 16} />
+                      <span style={{ fontSize: group.secondary ? '0.84rem' : '0.9rem' }}>
+                        {item.label}
+                      </span>
                     </button>
                   );
                 })}

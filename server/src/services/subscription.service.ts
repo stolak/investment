@@ -21,6 +21,7 @@ import {
   unitHolderSelect,
   writeInvestorLedger
 } from './investor-ops.shared.js';
+import { resolveDealingUnitPrice } from './unit-price.service.js';
 
 const subInclude = {
   unitHolder: { select: unitHolderSelect },
@@ -99,19 +100,22 @@ export async function getSubscription(actor: AuthUser, id: string) {
 export async function createSubscription(actor: AuthUser, body: Record<string, any>) {
   const uh = await resolveOrCreateUnitHolder(actor, body);
   const amount = optionalDecimal(pick(body, 'amount'));
-  const unitPrice = optionalDecimal(pick(body, 'unit_price', 'unitPrice'));
   if (amount == null || amount.lessThanOrEqualTo(0)) {
     throw httpError(400, 'amount must be a positive number');
   }
-  if (unitPrice == null || unitPrice.lessThanOrEqualTo(0)) {
-    throw httpError(400, 'unit_price is required and must be positive');
-  }
+  const dealingDate = optionalDate(pick(body, 'dealing_date', 'dealingDate'));
+  if (!dealingDate) throw httpError(400, 'dealing_date is required');
+  const explicitPrice = optionalDecimal(pick(body, 'unit_price', 'unitPrice'));
+  const unitPrice = await resolveDealingUnitPrice(
+    actor.organisationId,
+    uh.fundId,
+    explicitPrice,
+    dealingDate
+  );
   const fees = optionalDecimal(pick(body, 'fees')) ?? new Prisma.Decimal(0);
   if (fees.lessThan(0)) throw httpError(400, 'fees cannot be negative');
   const explicitUnits = optionalDecimal(pick(body, 'units'));
   const { units, netAmount } = computeSubscriptionAmounts(amount, unitPrice, fees, explicitUnits);
-  const dealingDate = optionalDate(pick(body, 'dealing_date', 'dealingDate'));
-  if (!dealingDate) throw httpError(400, 'dealing_date is required');
   const currency =
     String(pick(body, 'currency') ?? uh.fund?.baseCurrency ?? 'NGN') || 'NGN';
   const code = await nextOrgCode(actor.organisationId, 'subscription', 'SUB');
@@ -180,12 +184,10 @@ export async function updateSubscription(actor: AuthUser, id: string, body: Reco
     data.amount = amount;
   }
 
-  if (pick(body, 'unit_price', 'unitPrice') !== undefined) {
+  const priceInBody = pick(body, 'unit_price', 'unitPrice') !== undefined;
+  if (priceInBody) {
     const unitPrice = optionalDecimal(pick(body, 'unit_price', 'unitPrice'));
-    if (unitPrice == null || unitPrice.lessThanOrEqualTo(0)) {
-      throw httpError(400, 'unit_price must be positive');
-    }
-    data.unitPrice = unitPrice;
+    data.unitPrice = unitPrice != null && unitPrice.greaterThan(0) ? unitPrice : null;
   }
 
   if (pick(body, 'fees') !== undefined) {
@@ -207,8 +209,27 @@ export async function updateSubscription(actor: AuthUser, id: string, body: Reco
   }
 
   const nextAmount = (data.amount as Prisma.Decimal | undefined) ?? existing.amount;
-  const nextPrice = (data.unitPrice as Prisma.Decimal | undefined) ?? existing.unitPrice;
   const nextFees = (data.fees as Prisma.Decimal | undefined) ?? existing.fees;
+  const nextDealing = (data.dealingDate as Date | undefined) ?? existing.dealingDate;
+
+  let nextPrice: Prisma.Decimal;
+  if (priceInBody) {
+    const uhForFund = await prisma.unitHolder.findFirst({
+      where: { id: (data.unitHolderId as string) || existing.unitHolderId },
+      select: { fundId: true }
+    });
+    if (!uhForFund) throw httpError(400, 'Unit holder not found');
+    nextPrice = await resolveDealingUnitPrice(
+      actor.organisationId,
+      uhForFund.fundId,
+      data.unitPrice as Prisma.Decimal | null,
+      nextDealing
+    );
+    data.unitPrice = nextPrice;
+  } else {
+    nextPrice = existing.unitPrice;
+  }
+
   // Recompute units whenever amount/price/fees change; only keep explicit units when provided
   const unitsExplicitlyProvided = pick(body, 'units') !== undefined;
   const explicitUnits = unitsExplicitlyProvided ? (data.units as Prisma.Decimal | null) : null;
