@@ -1,0 +1,35 @@
+{
+  "name": "zigma-alpha-investment",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zigma-Alpha Investment Management System — portfolios, funds, NAV, investors & accounting",
+  "scripts": {
+    "start": "npm --prefix server run start",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "kill:ports": "kill-port 5180 5010",
+    "dev": "npm run kill:ports && concurrently -k \"npm run server\" \"npm run client\"",
+    "build": "npm --prefix client run build",
+    "build:server": "npm --prefix server run build",
+    "seed": "npm --prefix server run seed",
+    "setup:db": "npm --prefix server run prisma:push && npm run seed"
+  },
+  "keywords": [
+    "investment",
+    "ims",
+    "asset-management",
+    "funds",
+    "nav",
+    "portfolio",
+    "react",
+    "express",
+    "prisma",
+    "mysql"
+  ],
+  "author": "Zigma-Alpha Engineering",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "kill-port": "^2.0.1"
+  }
+}

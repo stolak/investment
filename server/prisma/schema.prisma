@@ -1,0 +1,287 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Organisation ────────────────────────────────────────────────────────────
+
+model Organisation {
+  id                   String   @id
+  name                 String
+  legalName            String?  @map("legal_name")
+  registrationNumber   String?  @map("registration_number")
+  taxId                String?  @map("tax_id")
+  email                String?
+  phone                String?
+  addressLine1         String?  @map("address_line1")
+  addressLine2         String?  @map("address_line2")
+  city                 String?
+  state                String?
+  country              String?  @default("NG")
+  postalCode           String?  @map("postal_code")
+  logoUrl              String?  @map("logo_url") @db.Text
+  defaultCurrency      String   @default("NGN") @map("default_currency")
+  timezone             String   @default("Africa/Lagos")
+  fiscalYearStartMonth Int      @default(1) @map("fiscal_year_start_month")
+  status               String   @default("active")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+  createdById          String?  @map("created_by_id")
+  updatedById          String?  @map("updated_by_id")
+
+  settings      OrganisationSetting[]
+  users         User[]
+  roles         Role[]
+  menus         Menu[]
+  auditLogs     AuditLog[]
+  notifications AppNotification[]
+
+  @@map("organisations")
+}
+
+model OrganisationSetting {
+  id             String       @id
+  organisationId String       @map("organisation_id")
+  settingKey     String       @map("setting_key")
+  value          String       @db.Text
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  updatedBy      String?      @map("updated_by")
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, settingKey])
+  @@map("organisation_settings")
+}
+
+// ─── Identity & RBAC ─────────────────────────────────────────────────────────
+
+model User {
+  id             String    @id
+  organisationId String    @map("organisation_id")
+  username       String
+  passwordHash   String    @map("password_hash") @db.VarChar(255)
+  fullName       String    @map("full_name")
+  /// Primary role code for JWT convenience (e.g. system_admin)
+  role           String
+  email          String?
+  phone          String?
+  department     String?
+  avatarUrl      String?   @map("avatar_url") @db.Text
+  status         String    @default("active")
+  lastLoginAt    DateTime? @map("last_login_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  createdById    String?   @map("created_by_id")
+  updatedById    String?   @map("updated_by_id")
+
+  organisation          Organisation             @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userRoles             UserRole[]
+  permissionOverrides   UserPermissionOverride[]
+  loginHistory          LoginHistory[]
+  refreshTokens         RefreshToken[]
+  mfaChallenges         MfaChallenge[]
+  passwordSetupTokens   PasswordSetupToken[]
+  notifications         AppNotification[]
+
+  @@unique([organisationId, username])
+  @@index([organisationId])
+  @@map("users")
+}
+
+model Role {
+  id              String           @id
+  organisationId  String?          @map("organisation_id")
+  code            String
+  name            String
+  description     String?          @db.Text
+  isSystem        Boolean          @default(false) @map("is_system")
+  isActive        Boolean          @default(true) @map("is_active")
+  sortOrder       Int              @default(0) @map("sort_order")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  organisation    Organisation?    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+  roleMenus       RoleMenu[]
+
+  @@unique([organisationId, code])
+  @@map("roles")
+}
+
+model Permission {
+  id              String                   @id
+  code            String                   @unique
+  name            String
+  description     String?                  @db.Text
+  module          String
+  action          String
+  isActive        Boolean                  @default(true) @map("is_active")
+  sortOrder       Int                      @default(0) @map("sort_order")
+  rolePermissions RolePermission[]
+  userOverrides   UserPermissionOverride[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+model Menu {
+  id             String        @id
+  organisationId String?       @map("organisation_id")
+  code           String
+  name           String
+  route          String?
+  icon           String?
+  section        String?
+  parentId       String?       @map("parent_id")
+  sortOrder      Int           @default(0) @map("sort_order")
+  isActive       Boolean       @default(true) @map("is_active")
+  organisation   Organisation? @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  parent         Menu?         @relation("MenuTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children       Menu[]        @relation("MenuTree")
+  roleMenus      RoleMenu[]
+
+  @@unique([organisationId, code])
+  @@map("menus")
+}
+
+model UserRole {
+  userId     String   @map("user_id")
+  roleId     String   @map("role_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id")
+  permissionId String     @map("permission_id")
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model RoleMenu {
+  roleId String @map("role_id")
+  menuId String @map("menu_id")
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  menu   Menu   @relation(fields: [menuId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, menuId])
+  @@map("role_menus")
+}
+
+model UserPermissionOverride {
+  id           String     @id
+  userId       String     @map("user_id")
+  permissionId String     @map("permission_id")
+  /// grant | deny
+  effect       String
+  createdById  String?    @map("created_by_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, permissionId])
+  @@map("user_permission_overrides")
+}
+
+model LoginHistory {
+  id        String   @id
+  userId    String   @map("user_id")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent") @db.Text
+  success   Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("login_history")
+}
+
+model PasswordSetupToken {
+  id        String    @id
+  userId    String    @map("user_id")
+  tokenHash String    @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_setup_tokens")
+}
+
+model MfaChallenge {
+  id             String    @id
+  organisationId String    @map("organisation_id")
+  userId         String    @map("user_id")
+  codeHash       String    @map("code_hash") @db.VarChar(255)
+  expiresAt      DateTime  @map("expires_at")
+  consumedAt     DateTime? @map("consumed_at")
+  attempts       Int       @default(0)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("mfa_challenges")
+}
+
+model RefreshToken {
+  id        String    @id
+  userId    String    @map("user_id")
+  tokenHash String    @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model AuditLog {
+  id             String        @id
+  organisationId String?       @map("organisation_id")
+  userId         String?       @map("user_id")
+  action         String
+  module         String
+  entityType     String?       @map("entity_type")
+  entityId       String?       @map("entity_id")
+  summary        String?       @db.Text
+  changes        String?       @db.LongText
+  metadata       String?       @db.LongText
+  ipAddress      String?       @map("ip_address")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  organisation   Organisation? @relation(fields: [organisationId], references: [id], onDelete: SetNull)
+
+  @@index([organisationId, createdAt])
+  @@index([module])
+  @@map("audit_logs")
+}
+
+model AppNotification {
+  id             String       @id
+  organisationId String       @map("organisation_id")
+  userId         String?      @map("user_id")
+  title          String
+  body           String       @db.Text
+  isRead         Boolean      @default(false) @map("is_read")
+  link           String?
+  createdAt      DateTime     @default(now()) @map("created_at")
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  user           User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId, userId, isRead])
+  @@index([createdAt])
+  @@map("app_notifications")
+}
