@@ -615,7 +615,7 @@ Backend:
 - Prisma ORM.
 
 Database:
-- PostgreSQL.
+- MySQL.
 
 API:
 - REST API with clearly documented endpoints.
