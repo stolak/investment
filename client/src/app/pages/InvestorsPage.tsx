@@ -26,16 +26,12 @@ const emptyForm = {
   notes: ''
 };
 
-function statusColor(status: string) {
-  if (status === 'active' || status === 'verified') return 'var(--ok)';
-  if (status === 'pending' || status === 'in_review' || status === 'draft') return 'var(--warn)';
-  return 'var(--ink-muted)';
-}
-
 function StatusBadge({ value }: { value: string }) {
+  if (!value) return <span>—</span>;
+  const s = String(value).toLowerCase();
   return (
-    <span style={{ color: statusColor(value), fontWeight: 600, textTransform: 'capitalize' }}>
-      {String(value || '—').replace(/_/g, ' ')}
+    <span className={`status-pill status-pill--${s}`}>
+      {String(value).replace(/_/g, ' ')}
     </span>
   );
 }
@@ -386,23 +382,27 @@ export const InvestorsPage: React.FC = () => {
               </button>
             </form>
           ) : null}
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th>Fund</th>
-                <th>Units</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {unitHolders.map((uh) => (
-                <tr key={uh.id}>
-                  <td>{uh.account_number}</td>
-                  <td>
-                    {uh.fund?.code || uh.fund_id} {uh.fund?.name ? `— ${uh.fund.name}` : ''}
-                  </td>
-                  <td>{uh.unit_balance ?? 0}</td>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Fund</th>
+                  <th className="num">Units</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unitHolders.map((uh) => (
+                  <tr key={uh.id}>
+                    <td>{uh.account_number}</td>
+                    <td>
+                      <div className="cell-stack">
+                        <span className="cell-stack__primary">{uh.fund?.code || uh.fund_id}</span>
+                        {uh.fund?.name ? <span className="muted">{uh.fund.name}</span> : null}
+                      </div>
+                    </td>
+                    <td className="num">{uh.unit_balance ?? 0}</td>
                   <td>
                     <StatusBadge value={uh.status} />
                   </td>
@@ -415,12 +415,13 @@ export const InvestorsPage: React.FC = () => {
                   </td>
                 </tr>
               ) : null}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 
-      <div className="card-surface" style={{ padding: '1rem', overflowX: 'auto' }}>
+      <div className="card-surface" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', gap: 8, marginBottom: '0.75rem' }}>
           <input
             placeholder="Search investors…"
@@ -432,17 +433,18 @@ export const InvestorsPage: React.FC = () => {
             Search
           </button>
         </div>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Name</th>
-              <th>Type</th>
-              <th>KYC</th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>KYC</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
           <tbody>
             {rows.map((row) => (
               <tr key={row.id}>
@@ -471,8 +473,9 @@ export const InvestorsPage: React.FC = () => {
                 </td>
               </tr>
             ) : null}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

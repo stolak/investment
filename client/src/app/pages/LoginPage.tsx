@@ -1,19 +1,68 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { alertError } from '../utils/alerts';
+import { api } from '../utils/api';
 import { APP_NAME, APP_TAGLINE } from '../utils/env';
+
+type DemoAccount = {
+  username: string;
+  full_name: string;
+  label: string;
+  role: string;
+};
+
+/** Passwords for seeded demo accounts (client-side fill only when demo API is enabled). */
+const DEMO_PASSWORDS: Record<string, string> = {
+  admin: 'Admin@123',
+  fund_accountant: 'Accountant@123',
+  investment_ops: 'Ops@123'
+};
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
-  const [username, setUsername] = useState('admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [demos, setDemos] = useState<DemoAccount[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.auth
+      .demoUsers()
+      .then((res) => {
+        if (!cancelled && res.accounts?.length) setDemos(res.accounts);
+      })
+      .catch(() => {
+        if (!cancelled) setDemos([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
       await login(username.trim(), password);
+    } catch (err: any) {
+      await alertError('Login failed', err.message || 'Invalid credentials');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onDemoClick = async (account: DemoAccount) => {
+    const demoPassword = DEMO_PASSWORDS[account.username];
+    if (!demoPassword) {
+      setUsername(account.username);
+      return;
+    }
+    setUsername(account.username);
+    setPassword(demoPassword);
+    setBusy(true);
+    try {
+      await login(account.username, demoPassword);
     } catch (err: any) {
       await alertError('Login failed', err.message || 'Invalid credentials');
     } finally {
@@ -41,7 +90,9 @@ export const LoginPage: React.FC = () => {
               Sign in
             </h1>
             <p style={{ margin: '0.4rem 0 0', color: 'var(--ink-muted)' }}>
-              Use your Zigma-Alpha credentials to continue.
+              {demos.length
+                ? 'Use your credentials, or click a demo user below.'
+                : 'Use your Zigma-Alpha credentials to continue.'}
             </p>
           </div>
 
@@ -70,9 +121,30 @@ export const LoginPage: React.FC = () => {
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
 
-          <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ink-muted)' }}>
-            Seeded admin: <code>admin</code> / <code>Admin@123</code>
-          </p>
+          {demos.length > 0 && (
+            <div className="login-demo">
+              <div className="login-demo__head">
+                <span className="login-demo__title">Demo users</span>
+                <span className="login-demo__hint">one-click sign-in</span>
+              </div>
+              <div className="login-demo__grid">
+                {demos.map((account) => (
+                  <button
+                    key={account.username}
+                    type="button"
+                    className="login-demo__chip"
+                    disabled={busy}
+                    onClick={() => void onDemoClick(account)}
+                  >
+                    <span className="login-demo__label">{account.label}</span>
+                    <span className="login-demo__meta">
+                      {account.username} · {account.role}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </form>
       </div>
     </div>

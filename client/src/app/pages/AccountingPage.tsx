@@ -34,14 +34,15 @@ export const AccountingPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="card-surface" style={{ padding: '1rem', overflowX: 'auto' }}>
+      <div className="card-surface" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
           <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Journals</h2>
           <button type="button" className="btn btn-ghost" onClick={() => void load()}>
             Refresh
           </button>
         </div>
-        <table className="data-table">
+        <div className="table-wrap">
+          <table className="data-table">
           <thead>
             <tr>
               <th>Entry #</th>
@@ -65,15 +66,19 @@ export const AccountingPage: React.FC = () => {
                   <td>{je.entry_number}</td>
                   <td>{je.transaction_date ? String(je.transaction_date).slice(0, 10) : '—'}</td>
                   <td>
-                    {je.source_type || '—'}
-                    {je.source_id ? (
-                      <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
-                        {je.source_id}
-                      </div>
-                    ) : null}
+                    <div className="cell-stack">
+                      <span className="cell-stack__primary">{je.source_type || '—'}</span>
+                      {je.source_id ? <span className="muted">{je.source_id}</span> : null}
+                    </div>
                   </td>
                   <td>{je.memo || '—'}</td>
-                  <td style={{ textTransform: 'capitalize' }}>{je.status}</td>
+                  <td>
+                    <span
+                      className={`status-pill status-pill--${String(je.status || '').toLowerCase()}`}
+                    >
+                      {je.status}
+                    </span>
+                  </td>
                   <td>
                     {(je.lines || []).map((ln: any) => (
                       <div key={ln.id} style={{ fontSize: '0.8rem' }}>
@@ -85,7 +90,8 @@ export const AccountingPage: React.FC = () => {
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

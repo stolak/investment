@@ -40,6 +40,19 @@ export async function update(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+export async function listAllUnitHolders(req: Request, res: Response, next: NextFunction) {
+  try {
+    return res.json(
+      await investorService.listAllUnitHolders(req.user!, {
+        fund_id: typeof req.query.fund_id === 'string' ? req.query.fund_id : undefined,
+        investor_id: typeof req.query.investor_id === 'string' ? req.query.investor_id : undefined
+      })
+    );
+  } catch (err) {
+    return next(err);
+  }
+}
+
 export async function listUnitHolders(req: Request, res: Response, next: NextFunction) {
   try {
     return res.json(await investorService.listUnitHolders(req.user!, req.params.id));

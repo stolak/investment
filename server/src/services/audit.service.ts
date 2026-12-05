@@ -148,12 +148,20 @@ export async function writeAudit(params: {
 
 export async function listAuditLogs(
   organisationId: string,
-  opts?: { limit?: number; module?: string }
+  opts?: { limit?: number; module?: string; from?: Date; to?: Date }
 ) {
   const logs = await prisma.auditLog.findMany({
     where: {
       organisationId,
-      ...(opts?.module ? { module: opts.module } : {})
+      ...(opts?.module ? { module: opts.module } : {}),
+      ...(opts?.from || opts?.to
+        ? {
+            createdAt: {
+              ...(opts.from ? { gte: opts.from } : {}),
+              ...(opts.to ? { lte: opts.to } : {})
+            }
+          }
+        : {})
     },
     orderBy: { createdAt: 'desc' },
     take: opts?.limit ?? 100

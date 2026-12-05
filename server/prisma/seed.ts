@@ -142,15 +142,21 @@ const ROLE_ACCESS: Record<string, { menus: string[] | '*'; permissions: string[]
       'investors.*',
       'subscriptions.view',
       'subscriptions.approve',
+      'subscriptions.reject',
       'redemptions.view',
       'redemptions.approve',
+      'redemptions.reject',
       'capital_calls.view',
       'capital_calls.approve',
+      'capital_calls.reject',
       'contributions.view',
+      'contributions.reject',
       'distributions.view',
       'distributions.approve',
+      'distributions.reject',
       'dividends.view',
       'dividends.approve',
+      'dividends.reject',
       'accounting.view',
       'accounting.coa',
       'accounting.journals',
@@ -201,6 +207,7 @@ const ROLE_ACCESS: Record<string, { menus: string[] | '*'; permissions: string[]
       'assets',
       'holdings',
       'transactions',
+      'valuations',
       'funds',
       'nav',
       'unit_pricing',
@@ -211,6 +218,7 @@ const ROLE_ACCESS: Record<string, { menus: string[] | '*'; permissions: string[]
       'distributions',
       'dividends',
       'accounting',
+      'integrations',
       'reports',
       'audit'
     ],
@@ -222,28 +230,38 @@ const ROLE_ACCESS: Record<string, { menus: string[] | '*'; permissions: string[]
       'transactions.view',
       'transactions.create',
       'transactions.edit',
+      'valuations.*',
       'funds.*',
+      'investors.view',
       'nav.*',
       'nav.calculate',
       'nav.approve',
       'unit_pricing.*',
       'subscriptions.view',
+      'subscriptions.create',
       'subscriptions.edit',
       'subscriptions.post',
       'redemptions.view',
+      'redemptions.create',
       'redemptions.edit',
       'redemptions.post',
       'capital_calls.view',
+      'capital_calls.create',
       'capital_calls.edit',
       'contributions.*',
       'distributions.view',
+      'distributions.create',
       'distributions.edit',
       'dividends.view',
+      'dividends.create',
       'dividends.edit',
       'accounting.*',
       'accounting.coa',
       'accounting.journals',
       'accounting.mapping',
+      'integrations.view',
+      'integrations.edit',
+      'integrations.sync',
       'reports.*',
       'audit.view'
     ]
@@ -551,8 +569,12 @@ async function main() {
   const DEFAULT_GL_ACCOUNTS = [
     { code: '1100', name: 'Investment Assets', accountType: 'asset', settingKey: 'investment_asset' },
     { code: '1200', name: 'Cash / Settlement', accountType: 'asset', settingKey: 'cash_settlement' },
+    { code: '2100', name: 'Investor Liability', accountType: 'liability', settingKey: 'investor_liability' },
+    { code: '3200', name: 'Capital Contributions', accountType: 'equity', settingKey: 'capital_contribution' },
     { code: '4100', name: 'Realised Gains', accountType: 'revenue', settingKey: 'realised_gain' },
-    { code: '5100', name: 'Realised Losses', accountType: 'expense', settingKey: 'realised_loss' }
+    { code: '4200', name: 'Fee Income', accountType: 'revenue', settingKey: 'fee_income' },
+    { code: '5100', name: 'Realised Losses', accountType: 'expense', settingKey: 'realised_loss' },
+    { code: '5200', name: 'Distribution Expense', accountType: 'expense', settingKey: 'distribution_expense' }
   ];
   for (const acct of DEFAULT_GL_ACCOUNTS) {
     let gl = await prisma.glAccount.findFirst({
@@ -605,6 +627,7 @@ async function main() {
 
   const adminRole = roleByCode.get('system_admin')!;
   const accountantRole = roleByCode.get('fund_accountant')!;
+  const opsRole = roleByCode.get('investment_ops')!;
 
   const adminHash = await bcrypt.hash('Admin@123', 10);
   let admin = await prisma.user.findFirst({
@@ -662,10 +685,39 @@ async function main() {
     await prisma.userRole.create({ data: { userId: accountant.id, roleId: accountantRole.id } });
   }
 
+  const opsHash = await bcrypt.hash('Ops@123', 10);
+  let opsUser = await prisma.user.findFirst({
+    where: { organisationId: org.id, username: 'investment_ops' }
+  });
+  if (!opsUser) {
+    opsUser = await prisma.user.create({
+      data: {
+        id: id('usr'),
+        organisationId: org.id,
+        username: 'investment_ops',
+        passwordHash: opsHash,
+        fullName: 'Demo Investment Ops',
+        role: 'investment_ops',
+        email: 'ops@zigma-alpha.com',
+        department: 'Operations',
+        status: 'active',
+        userRoles: { create: [{ roleId: opsRole.id }] }
+      }
+    });
+  } else {
+    await prisma.user.update({
+      where: { id: opsUser.id },
+      data: { passwordHash: opsHash, role: 'investment_ops', status: 'active' }
+    });
+    await prisma.userRole.deleteMany({ where: { userId: opsUser.id } });
+    await prisma.userRole.create({ data: { userId: opsUser.id, roleId: opsRole.id } });
+  }
+
   console.log('Seed complete.');
   console.log(`  Organisation: ${org.name} (${org.id})`);
   console.log(`  Admin:        admin / Admin@123`);
   console.log(`  Demo:         fund_accountant / Accountant@123`);
+  console.log(`  Demo:         investment_ops / Ops@123`);
   console.log(`  Permissions:  ${allCodes.length}`);
   console.log(`  Roles:        ${SYSTEM_ROLES.length}`);
   console.log(`  Menus:        ${MENUS.length}`);

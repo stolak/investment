@@ -35,11 +35,12 @@ export const AuditPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="card-surface" style={{ padding: '1rem', overflowX: 'auto' }}>
+      <div className="card-surface" style={{ padding: loading ? '1rem' : 0, overflow: loading ? undefined : 'hidden' }}>
         {loading ? (
           <p style={{ color: 'var(--ink-muted)' }}>Loading…</p>
         ) : (
-          <table className="data-table">
+          <div className="table-wrap">
+            <table className="data-table">
             <thead>
               <tr>
                 <th>When</th>
@@ -71,7 +72,8 @@ export const AuditPage: React.FC = () => {
                 </tr>
               ) : null}
             </tbody>
-          </table>
+            </table>
+          </div>
         )}
       </div>
     </div>

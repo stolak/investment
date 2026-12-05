@@ -13,14 +13,27 @@ import { PortfoliosPage } from './pages/PortfoliosPage';
 import { HoldingsPage } from './pages/HoldingsPage';
 import { TransactionsPage } from './pages/TransactionsPage';
 import { AccountingPage } from './pages/AccountingPage';
+import { SubscriptionsPage } from './pages/SubscriptionsPage';
+import { RedemptionsPage } from './pages/RedemptionsPage';
+import { CapitalCallsPage } from './pages/CapitalCallsPage';
+import { DistributionsPage } from './pages/DistributionsPage';
+import { DividendsPage } from './pages/DividendsPage';
+import { ValuationsPage } from './pages/ValuationsPage';
+import { NavPage } from './pages/NavPage';
+import { UnitPricingPage } from './pages/UnitPricingPage';
+import { IntegrationsPage } from './pages/IntegrationsPage';
+import { ReportsPage } from './pages/ReportsPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { getRouteFromLocation, ROUTES, ROUTE_TITLES, setRouteInLocation } from './routes';
 import { APP_NAME } from './utils/env';
+import { api } from './utils/api';
 
 export const App: React.FC = () => {
   const { user, loading, isAuthenticated, logout, can } = useAuth();
   const [route, setRoute] = useState(() => getRouteFromLocation() || ROUTES.DASHBOARD);
   const [navOpen, setNavOpen] = useState(false);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
 
   useEffect(() => {
     const onHash = () => setRoute(getRouteFromLocation() || ROUTES.DASHBOARD);
@@ -40,6 +53,25 @@ export const App: React.FC = () => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [navOpen]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !can('dashboard.view')) {
+      setPendingApprovals(0);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const counts = await api.notifications.pendingCounts();
+        if (!cancelled) setPendingApprovals(Number(counts.pending_approvals) || 0);
+      } catch {
+        if (!cancelled) setPendingApprovals(0);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, can, route]);
 
   const navigate = (next: string) => {
     setRoute(next);
@@ -149,13 +181,116 @@ export const App: React.FC = () => {
         />
       );
       break;
-    case ROUTES.SETTINGS:
-      content = (
+    case ROUTES.SUBSCRIPTIONS:
+      content = can('subscriptions.view') ? (
+        <SubscriptionsPage />
+      ) : (
         <PlaceholderPage
-          title="Settings"
-          description="Organisation settings and system configuration will be built in a later phase."
+          title="Subscriptions"
+          description="You do not have permission to view subscriptions."
         />
       );
+      break;
+    case ROUTES.REDEMPTIONS:
+      content = can('redemptions.view') ? (
+        <RedemptionsPage />
+      ) : (
+        <PlaceholderPage
+          title="Redemptions"
+          description="You do not have permission to view redemptions."
+        />
+      );
+      break;
+    case ROUTES.CAPITAL_CALLS:
+      content = can('capital_calls.view') ? (
+        <CapitalCallsPage />
+      ) : (
+        <PlaceholderPage
+          title="Capital Calls"
+          description="You do not have permission to view capital calls."
+        />
+      );
+      break;
+    case ROUTES.CONTRIBUTIONS:
+      // Contributions are recorded as capital-call allocation payments
+      content = can('contributions.view') || can('capital_calls.view') ? (
+        <CapitalCallsPage />
+      ) : (
+        <PlaceholderPage
+          title="Contributions"
+          description="You do not have permission to view contributions."
+        />
+      );
+      break;
+    case ROUTES.DISTRIBUTIONS:
+      content = can('distributions.view') ? (
+        <DistributionsPage />
+      ) : (
+        <PlaceholderPage
+          title="Distributions"
+          description="You do not have permission to view distributions."
+        />
+      );
+      break;
+    case ROUTES.DIVIDENDS:
+      content = can('dividends.view') ? (
+        <DividendsPage />
+      ) : (
+        <PlaceholderPage
+          title="Dividends"
+          description="You do not have permission to view dividends."
+        />
+      );
+      break;
+    case ROUTES.VALUATIONS:
+      content = can('valuations.view') ? (
+        <ValuationsPage />
+      ) : (
+        <PlaceholderPage
+          title="Market Valuation"
+          description="You do not have permission to view valuations."
+        />
+      );
+      break;
+    case ROUTES.NAV:
+      content = can('nav.view') ? (
+        <NavPage />
+      ) : (
+        <PlaceholderPage title="NAV Management" description="You do not have permission to view NAV." />
+      );
+      break;
+    case ROUTES.UNIT_PRICING:
+      content = can('unit_pricing.view') ? (
+        <UnitPricingPage />
+      ) : (
+        <PlaceholderPage
+          title="Unit Pricing"
+          description="You do not have permission to view unit pricing."
+        />
+      );
+      break;
+    case ROUTES.INTEGRATIONS:
+      content = can('integrations.view') ? (
+        <IntegrationsPage />
+      ) : (
+        <PlaceholderPage
+          title="Integrations"
+          description="You do not have permission to view integrations."
+        />
+      );
+      break;
+    case ROUTES.REPORTS:
+      content = can('reports.view') ? (
+        <ReportsPage />
+      ) : (
+        <PlaceholderPage
+          title="Reports"
+          description="You do not have permission to view reports."
+        />
+      );
+      break;
+    case ROUTES.SETTINGS:
+      content = <SettingsPage />;
       break;
     default: {
       const title = ROUTE_TITLES[route] || route;
@@ -196,9 +331,38 @@ export const App: React.FC = () => {
               </div>
             </div>
           </div>
-          <button type="button" className="btn btn-ghost" onClick={logout}>
-            <LogOut size={16} /> Sign out
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {can('dashboard.view') && pendingApprovals > 0 ? (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                title="Pending approvals"
+                onClick={() => navigate(ROUTES.DASHBOARD)}
+                style={{ position: 'relative' }}
+              >
+                Approvals
+                <span
+                  style={{
+                    marginLeft: 6,
+                    background: '#b45309',
+                    color: '#fff',
+                    borderRadius: 999,
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    padding: '1px 7px',
+                    minWidth: 18,
+                    display: 'inline-block',
+                    textAlign: 'center'
+                  }}
+                >
+                  {pendingApprovals > 99 ? '99+' : pendingApprovals}
+                </span>
+              </button>
+            ) : null}
+            <button type="button" className="btn btn-ghost" onClick={logout}>
+              <LogOut size={16} /> Sign out
+            </button>
+          </div>
         </header>
         <main style={{ overflow: 'auto', padding: '1.25rem' }}>{content}</main>
       </div>

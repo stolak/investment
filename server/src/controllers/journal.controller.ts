@@ -22,3 +22,11 @@ export async function get(req: Request, res: Response, next: NextFunction) {
     return next(err);
   }
 }
+
+export async function reverse(req: Request, res: Response, next: NextFunction) {
+  try {
+    return res.json(await journalService.reverseJournal(req.user!, req.params.id));
+  } catch (err) {
+    return next(err);
+  }
+}

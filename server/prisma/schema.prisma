@@ -52,6 +52,19 @@ model Organisation {
   defaultAccountSettings DefaultAccountSetting[]
   journalEntries         JournalEntry[]
   approvalRecords        ApprovalRecord[]
+  subscriptions          Subscription[]
+  redemptions            Redemption[]
+  capitalCalls           CapitalCall[]
+  distributions          Distribution[]
+  dividendDeclarations   DividendDeclaration[]
+  investorLedgerEntries  InvestorLedgerEntry[]
+  marketPrices           MarketPrice[]
+  valuationRuns          ValuationRun[]
+  navRecords             NavRecord[]
+  unitPrices             UnitPrice[]
+  integrationConnections IntegrationConnection[]
+  accountMappings        AccountMapping[]
+  syncRecords            SyncRecord[]
 
   @@map("organisations")
 }
@@ -344,6 +357,9 @@ model Asset {
   category               AssetCategory?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   holdings               Holding[]
   investmentTransactions InvestmentTransaction[]
+  dividendDeclarations   DividendDeclaration[]
+  marketPrices           MarketPrice[]
+  valuationLines         ValuationLine[]
 
   @@unique([organisationId, code])
   @@index([organisationId])
@@ -370,6 +386,11 @@ model Fund {
   portfolios             Portfolio[]
   unitHolders            UnitHolder[]
   investmentTransactions InvestmentTransaction[]
+  capitalCalls           CapitalCall[]
+  distributions          Distribution[]
+  dividendDeclarations   DividendDeclaration[]
+  navRecords             NavRecord[]
+  unitPrices             UnitPrice[]
 
   @@unique([organisationId, code])
   @@index([organisationId])
@@ -394,6 +415,7 @@ model Portfolio {
   fund                   Fund?                   @relation(fields: [fundId], references: [id], onDelete: SetNull)
   holdings               Holding[]
   investmentTransactions InvestmentTransaction[]
+  valuationRuns          ValuationRun[]
 
   @@unique([organisationId, code])
   @@index([organisationId])
@@ -452,6 +474,12 @@ model UnitHolder {
   organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   investor       Investor     @relation(fields: [investorId], references: [id], onDelete: Cascade)
   fund           Fund         @relation(fields: [fundId], references: [id], onDelete: Restrict)
+  subscriptions           Subscription[]
+  redemptions             Redemption[]
+  capitalCallAllocations  CapitalCallAllocation[]
+  distributionAllocations DistributionAllocation[]
+  dividendEntitlements    DividendEntitlement[]
+  ledgerEntries           InvestorLedgerEntry[]
 
   @@unique([organisationId, accountNumber])
   @@unique([investorId, fundId])
@@ -490,9 +518,10 @@ model Holding {
   createdAt      DateTime     @default(now()) @map("created_at")
   updatedAt      DateTime     @updatedAt @map("updated_at")
   createdById    String?      @map("created_by_id")
-  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
-  portfolio      Portfolio    @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
-  asset          Asset        @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  organisation   Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  portfolio      Portfolio       @relation(fields: [portfolioId], references: [id], onDelete: Cascade)
+  asset          Asset           @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  valuationLines ValuationLine[]
 
   @@unique([portfolioId, assetId])
   @@index([organisationId])
@@ -543,6 +572,7 @@ model InvestmentTransaction {
 
   @@unique([organisationId, code])
   @@index([organisationId])
+  @@index([organisationId, status])
   @@index([portfolioId])
   @@index([assetId])
   @@index([status])
@@ -606,6 +636,9 @@ model JournalEntry {
   organisation     Organisation            @relation(fields: [organisationId], references: [id], onDelete: Cascade)
   lines            JournalLine[]
   investmentTxn    InvestmentTransaction?
+  subscription     Subscription?
+  redemption       Redemption?
+  navRecord        NavRecord?
 
   @@unique([organisationId, entryNumber])
   @@unique([organisationId, idempotencyKey])
@@ -645,4 +678,471 @@ model ApprovalRecord {
   @@index([organisationId, entityType, entityId])
   @@index([createdAt])
   @@map("approval_records")
+}
+
+// ─── Investor ops: subscriptions / redemptions / capital / distributions / dividends ─
+
+model Subscription {
+  id              String        @id
+  organisationId  String        @map("organisation_id")
+  unitHolderId    String        @map("unit_holder_id")
+  code            String
+  dealingDate     DateTime      @map("dealing_date") @db.Date
+  amount          Decimal       @db.Decimal(18, 2)
+  unitPrice       Decimal       @map("unit_price") @db.Decimal(18, 6)
+  units           Decimal       @db.Decimal(18, 6)
+  fees            Decimal       @default(0) @db.Decimal(18, 2)
+  netAmount       Decimal       @map("net_amount") @db.Decimal(18, 2)
+  currency        String        @default("NGN")
+  /// draft | pending_approval | approved | posted | rejected | cancelled
+  status          String        @default("draft")
+  memo            String?       @db.Text
+  createdById     String?       @map("created_by_id")
+  submittedById   String?       @map("submitted_by_id")
+  submittedAt     DateTime?     @map("submitted_at")
+  approvedById    String?       @map("approved_by_id")
+  approvedAt      DateTime?     @map("approved_at")
+  postedById      String?       @map("posted_by_id")
+  postedAt        DateTime?     @map("posted_at")
+  rejectedById    String?       @map("rejected_by_id")
+  rejectedAt      DateTime?     @map("rejected_at")
+  rejectionReason String?       @map("rejection_reason") @db.Text
+  journalEntryId  String?       @unique @map("journal_entry_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  organisation    Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  unitHolder      UnitHolder    @relation(fields: [unitHolderId], references: [id], onDelete: Restrict)
+  journalEntry    JournalEntry? @relation(fields: [journalEntryId], references: [id], onDelete: SetNull)
+
+  @@unique([organisationId, code])
+  @@index([organisationId])
+  @@index([unitHolderId])
+  @@index([status])
+  @@map("subscriptions")
+}
+
+model Redemption {
+  id              String        @id
+  organisationId  String        @map("organisation_id")
+  unitHolderId    String        @map("unit_holder_id")
+  code            String
+  dealingDate     DateTime      @map("dealing_date") @db.Date
+  units           Decimal       @db.Decimal(18, 6)
+  unitPrice       Decimal       @map("unit_price") @db.Decimal(18, 6)
+  grossAmount     Decimal       @map("gross_amount") @db.Decimal(18, 2)
+  fees            Decimal       @default(0) @db.Decimal(18, 2)
+  netAmount       Decimal       @map("net_amount") @db.Decimal(18, 2)
+  currency        String        @default("NGN")
+  /// draft | pending_approval | approved | posted | rejected | cancelled
+  status          String        @default("draft")
+  memo            String?       @db.Text
+  createdById     String?       @map("created_by_id")
+  submittedById   String?       @map("submitted_by_id")
+  submittedAt     DateTime?     @map("submitted_at")
+  approvedById    String?       @map("approved_by_id")
+  approvedAt      DateTime?     @map("approved_at")
+  postedById      String?       @map("posted_by_id")
+  postedAt        DateTime?     @map("posted_at")
+  rejectedById    String?       @map("rejected_by_id")
+  rejectedAt      DateTime?     @map("rejected_at")
+  rejectionReason String?       @map("rejection_reason") @db.Text
+  journalEntryId  String?       @unique @map("journal_entry_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  organisation    Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  unitHolder      UnitHolder    @relation(fields: [unitHolderId], references: [id], onDelete: Restrict)
+  journalEntry    JournalEntry? @relation(fields: [journalEntryId], references: [id], onDelete: SetNull)
+
+  @@unique([organisationId, code])
+  @@index([organisationId])
+  @@index([unitHolderId])
+  @@index([status])
+  @@map("redemptions")
+}
+
+model CapitalCall {
+  id              String                 @id
+  organisationId  String                 @map("organisation_id")
+  fundId          String                 @map("fund_id")
+  code            String
+  callDate        DateTime               @map("call_date") @db.Date
+  dueDate         DateTime?              @map("due_date") @db.Date
+  totalAmount     Decimal                @map("total_amount") @db.Decimal(18, 2)
+  /// draft | pending_approval | approved | processing | partially_paid | completed | rejected | cancelled
+  status          String                 @default("draft")
+  memo            String?                @db.Text
+  createdById     String?                @map("created_by_id")
+  submittedById   String?                @map("submitted_by_id")
+  submittedAt     DateTime?              @map("submitted_at")
+  approvedById    String?                @map("approved_by_id")
+  approvedAt      DateTime?              @map("approved_at")
+  rejectedById    String?                @map("rejected_by_id")
+  rejectedAt      DateTime?              @map("rejected_at")
+  rejectionReason String?                @map("rejection_reason") @db.Text
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+  organisation    Organisation           @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  fund            Fund                   @relation(fields: [fundId], references: [id], onDelete: Restrict)
+  allocations     CapitalCallAllocation[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId])
+  @@index([fundId])
+  @@index([status])
+  @@map("capital_calls")
+}
+
+model CapitalCallAllocation {
+  id            String     @id
+  capitalCallId String     @map("capital_call_id")
+  unitHolderId  String     @map("unit_holder_id")
+  amountCalled  Decimal    @map("amount_called") @db.Decimal(18, 2)
+  amountPaid    Decimal    @default(0) @map("amount_paid") @db.Decimal(18, 2)
+  /// pending | partial | paid
+  status        String     @default("pending")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+  capitalCall   CapitalCall @relation(fields: [capitalCallId], references: [id], onDelete: Cascade)
+  unitHolder    UnitHolder @relation(fields: [unitHolderId], references: [id], onDelete: Restrict)
+
+  @@index([capitalCallId])
+  @@index([unitHolderId])
+  @@map("capital_call_allocations")
+}
+
+model Distribution {
+  id               String                   @id
+  organisationId   String                   @map("organisation_id")
+  fundId           String                   @map("fund_id")
+  code             String
+  distributionDate DateTime                 @map("distribution_date") @db.Date
+  totalAmount      Decimal                  @map("total_amount") @db.Decimal(18, 2)
+  /// draft | pending_approval | approved | processing | partially_paid | completed | rejected | cancelled
+  status           String                   @default("draft")
+  memo             String?                  @db.Text
+  createdById      String?                  @map("created_by_id")
+  submittedById    String?                  @map("submitted_by_id")
+  submittedAt      DateTime?                @map("submitted_at")
+  approvedById     String?                  @map("approved_by_id")
+  approvedAt       DateTime?                @map("approved_at")
+  rejectedById     String?                  @map("rejected_by_id")
+  rejectedAt       DateTime?                @map("rejected_at")
+  rejectionReason  String?                  @map("rejection_reason") @db.Text
+  createdAt        DateTime                 @default(now()) @map("created_at")
+  updatedAt        DateTime                 @updatedAt @map("updated_at")
+  organisation     Organisation             @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  fund             Fund                     @relation(fields: [fundId], references: [id], onDelete: Restrict)
+  allocations      DistributionAllocation[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId])
+  @@index([fundId])
+  @@index([status])
+  @@map("distributions")
+}
+
+model DistributionAllocation {
+  id             String       @id
+  distributionId String       @map("distribution_id")
+  unitHolderId   String       @map("unit_holder_id")
+  amount         Decimal      @db.Decimal(18, 2)
+  amountPaid     Decimal      @default(0) @map("amount_paid") @db.Decimal(18, 2)
+  /// pending | partial | paid
+  status         String       @default("pending")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  distribution   Distribution @relation(fields: [distributionId], references: [id], onDelete: Cascade)
+  unitHolder     UnitHolder   @relation(fields: [unitHolderId], references: [id], onDelete: Restrict)
+
+  @@index([distributionId])
+  @@index([unitHolderId])
+  @@map("distribution_allocations")
+}
+
+model DividendDeclaration {
+  id               String               @id
+  organisationId   String               @map("organisation_id")
+  fundId           String?              @map("fund_id")
+  assetId          String?              @map("asset_id")
+  code             String
+  declarationDate  DateTime             @map("declaration_date") @db.Date
+  recordDate       DateTime?            @map("record_date") @db.Date
+  paymentDate      DateTime?            @map("payment_date") @db.Date
+  amountPerUnit    Decimal              @map("amount_per_unit") @db.Decimal(18, 6)
+  /// draft | pending_approval | approved | processing | partially_paid | posted | completed | rejected | cancelled
+  status           String               @default("draft")
+  memo             String?              @db.Text
+  createdById      String?              @map("created_by_id")
+  submittedById    String?              @map("submitted_by_id")
+  submittedAt      DateTime?            @map("submitted_at")
+  approvedById     String?              @map("approved_by_id")
+  approvedAt       DateTime?            @map("approved_at")
+  postedById       String?              @map("posted_by_id")
+  postedAt         DateTime?            @map("posted_at")
+  rejectedById     String?              @map("rejected_by_id")
+  rejectedAt       DateTime?            @map("rejected_at")
+  rejectionReason  String?              @map("rejection_reason") @db.Text
+  createdAt        DateTime             @default(now()) @map("created_at")
+  updatedAt        DateTime             @updatedAt @map("updated_at")
+  organisation     Organisation         @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  fund             Fund?                @relation(fields: [fundId], references: [id], onDelete: Restrict)
+  asset            Asset?               @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  entitlements     DividendEntitlement[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId])
+  @@index([fundId])
+  @@index([assetId])
+  @@index([status])
+  @@map("dividend_declarations")
+}
+
+model DividendEntitlement {
+  id            String              @id
+  declarationId String              @map("declaration_id")
+  unitHolderId  String              @map("unit_holder_id")
+  unitsHeld     Decimal             @map("units_held") @db.Decimal(18, 6)
+  amount        Decimal             @db.Decimal(18, 2)
+  amountPaid    Decimal             @default(0) @map("amount_paid") @db.Decimal(18, 2)
+  /// pending | partial | paid
+  status        String              @default("pending")
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+  declaration   DividendDeclaration @relation(fields: [declarationId], references: [id], onDelete: Cascade)
+  unitHolder    UnitHolder          @relation(fields: [unitHolderId], references: [id], onDelete: Restrict)
+
+  @@index([declarationId])
+  @@index([unitHolderId])
+  @@map("dividend_entitlements")
+}
+
+model InvestorLedgerEntry {
+  id                String       @id
+  organisationId    String       @map("organisation_id")
+  unitHolderId      String       @map("unit_holder_id")
+  entryDate         DateTime     @map("entry_date") @db.Date
+  /// subscription | redemption | contribution | distribution | dividend | adjustment
+  entryType         String       @map("entry_type")
+  sourceType        String       @map("source_type")
+  sourceId          String       @map("source_id")
+  unitsDelta        Decimal      @default(0) @map("units_delta") @db.Decimal(18, 6)
+  amountDelta       Decimal      @default(0) @map("amount_delta") @db.Decimal(18, 2)
+  balanceUnitsAfter Decimal      @map("balance_units_after") @db.Decimal(18, 6)
+  memo              String?      @db.Text
+  createdAt         DateTime     @default(now()) @map("created_at")
+  organisation      Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  unitHolder        UnitHolder   @relation(fields: [unitHolderId], references: [id], onDelete: Cascade)
+
+  @@index([organisationId, unitHolderId, entryDate])
+  @@index([sourceType, sourceId])
+  @@map("investor_ledger_entries")
+}
+
+// ─── Valuation & NAV ─────────────────────────────────────────────────────────
+
+model MarketPrice {
+  id             String       @id
+  organisationId String       @map("organisation_id")
+  assetId        String       @map("asset_id")
+  asOfDate       DateTime     @map("as_of_date") @db.Date
+  price          Decimal      @db.Decimal(18, 6)
+  currency       String       @default("NGN")
+  /// manual | import
+  source         String       @default("manual")
+  notes          String?      @db.Text
+  createdById    String?      @map("created_by_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  asset          Asset        @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, assetId, asOfDate])
+  @@index([organisationId])
+  @@index([assetId])
+  @@index([asOfDate])
+  @@map("market_prices")
+}
+
+model ValuationRun {
+  id                  String          @id
+  organisationId      String          @map("organisation_id")
+  portfolioId         String          @map("portfolio_id")
+  code                String
+  asOfDate            DateTime        @map("as_of_date") @db.Date
+  /// draft | completed | cancelled
+  status              String          @default("draft")
+  totalCost           Decimal         @default(0) @map("total_cost") @db.Decimal(18, 2)
+  totalMarketValue    Decimal         @default(0) @map("total_market_value") @db.Decimal(18, 2)
+  unrealisedGainLoss  Decimal         @default(0) @map("unrealised_gain_loss") @db.Decimal(18, 2)
+  createdById         String?         @map("created_by_id")
+  completedAt         DateTime?       @map("completed_at")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
+  organisation        Organisation    @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  portfolio           Portfolio       @relation(fields: [portfolioId], references: [id], onDelete: Restrict)
+  lines               ValuationLine[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId])
+  @@index([portfolioId])
+  @@index([asOfDate])
+  @@index([status])
+  @@map("valuation_runs")
+}
+
+model ValuationLine {
+  id                 String       @id
+  valuationRunId     String       @map("valuation_run_id")
+  holdingId          String?      @map("holding_id")
+  assetId            String       @map("asset_id")
+  quantity           Decimal      @db.Decimal(18, 6)
+  costPrice          Decimal      @map("cost_price") @db.Decimal(18, 6)
+  averageCost        Decimal      @map("average_cost") @db.Decimal(18, 6)
+  marketPrice        Decimal      @map("market_price") @db.Decimal(18, 6)
+  totalCost          Decimal      @map("total_cost") @db.Decimal(18, 2)
+  marketValue        Decimal      @map("market_value") @db.Decimal(18, 2)
+  unrealisedGainLoss Decimal      @map("unrealised_gain_loss") @db.Decimal(18, 2)
+  valuationRun       ValuationRun @relation(fields: [valuationRunId], references: [id], onDelete: Cascade)
+  holding            Holding?     @relation(fields: [holdingId], references: [id], onDelete: SetNull)
+  asset              Asset        @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([valuationRunId])
+  @@index([assetId])
+  @@index([holdingId])
+  @@map("valuation_lines")
+}
+
+model NavRecord {
+  id               String        @id
+  organisationId   String        @map("organisation_id")
+  fundId           String        @map("fund_id")
+  code             String
+  asOfDate         DateTime      @map("as_of_date") @db.Date
+  totalAssets      Decimal       @map("total_assets") @db.Decimal(18, 2)
+  totalLiabilities Decimal       @default(0) @map("total_liabilities") @db.Decimal(18, 2)
+  netAssetValue    Decimal       @map("net_asset_value") @db.Decimal(18, 2)
+  outstandingUnits Decimal       @map("outstanding_units") @db.Decimal(18, 6)
+  navPerUnit       Decimal       @map("nav_per_unit") @db.Decimal(18, 6)
+  /// draft | pending_approval | approved | published | rejected
+  status           String        @default("draft")
+  memo             String?       @db.Text
+  createdById      String?       @map("created_by_id")
+  submittedById    String?       @map("submitted_by_id")
+  submittedAt      DateTime?     @map("submitted_at")
+  approvedById     String?       @map("approved_by_id")
+  approvedAt       DateTime?     @map("approved_at")
+  publishedById    String?       @map("published_by_id")
+  publishedAt      DateTime?     @map("published_at")
+  rejectedById     String?       @map("rejected_by_id")
+  rejectedAt       DateTime?     @map("rejected_at")
+  rejectionReason  String?       @map("rejection_reason") @db.Text
+  journalEntryId   String?       @unique @map("journal_entry_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+  organisation     Organisation  @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  fund             Fund          @relation(fields: [fundId], references: [id], onDelete: Restrict)
+  journalEntry     JournalEntry? @relation(fields: [journalEntryId], references: [id], onDelete: SetNull)
+  unitPrices       UnitPrice[]
+
+  @@unique([organisationId, code])
+  @@index([organisationId])
+  @@index([fundId])
+  @@index([asOfDate])
+  @@index([status])
+  @@map("nav_records")
+}
+
+model UnitPrice {
+  id             String       @id
+  organisationId String       @map("organisation_id")
+  fundId         String       @map("fund_id")
+  asOfDate       DateTime     @map("as_of_date") @db.Date
+  price          Decimal      @db.Decimal(18, 6)
+  /// nav_publish | manual
+  source         String       @default("nav_publish")
+  navRecordId    String?      @map("nav_record_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  fund           Fund         @relation(fields: [fundId], references: [id], onDelete: Cascade)
+  navRecord      NavRecord?   @relation(fields: [navRecordId], references: [id], onDelete: SetNull)
+
+  @@unique([organisationId, fundId, asOfDate])
+  @@index([organisationId])
+  @@index([fundId])
+  @@index([asOfDate])
+  @@map("unit_prices")
+}
+
+// ─── TradeStratix integration ────────────────────────────────────────────────
+
+model IntegrationConnection {
+  id               String    @id
+  organisationId   String    @map("organisation_id")
+  /// tradestratix (v1: one connection per provider per org)
+  provider         String    @default("tradestratix")
+  baseUrl          String    @map("base_url")
+  username         String?
+  /// AES ciphertext (scrypt from JWT_SECRET); plaintext only if INTEGRATION_ALLOW_PLAIN=true at write time
+  passwordEnc      String?   @map("password_enc") @db.Text
+  businessIdRemote String?   @map("business_id_remote")
+  branchIdRemote   String?   @map("branch_id_remote")
+  /// disconnected | connected | error
+  status           String    @default("disconnected")
+  lastHealthAt     DateTime? @map("last_health_at")
+  lastError        String?   @map("last_error") @db.Text
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  organisation     Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, provider])
+  @@index([organisationId])
+  @@map("integration_connections")
+}
+
+model AccountMapping {
+  id                String       @id
+  organisationId    String       @map("organisation_id")
+  /// IMS DefaultAccountSetting key
+  settingKey        String       @map("setting_key")
+  remoteAccountId   String       @map("remote_account_id")
+  remoteAccountCode String?      @map("remote_account_code")
+  remoteAccountName String?      @map("remote_account_name")
+  description       String?      @db.Text
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+  organisation      Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, settingKey])
+  @@index([organisationId])
+  @@map("account_mappings")
+}
+
+model SyncRecord {
+  id                 String       @id
+  organisationId     String       @map("organisation_id")
+  sourceType         String       @map("source_type")
+  sourceId           String       @map("source_id")
+  localJournalEntryId String?     @map("local_journal_entry_id")
+  idempotencyKey     String       @map("idempotency_key")
+  /// outbound (v1)
+  direction          String       @default("outbound")
+  /// pending | synced | failed | skipped
+  status             String       @default("pending")
+  requestPayload     String       @map("request_payload") @db.LongText
+  responsePayload    String?      @map("response_payload") @db.LongText
+  remoteJournalId    String?      @map("remote_journal_id")
+  remoteEntryNumber  String?      @map("remote_entry_number")
+  attemptCount       Int          @default(0) @map("attempt_count")
+  lastAttemptAt      DateTime?    @map("last_attempt_at")
+  lastError          String?      @map("last_error") @db.Text
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+  organisation       Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, idempotencyKey])
+  @@index([organisationId, status])
+  @@index([organisationId, sourceType])
+  @@map("sync_records")
 }

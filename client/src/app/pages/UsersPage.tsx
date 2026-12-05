@@ -177,26 +177,33 @@ const UsersPanel: React.FC = () => {
         </form>
       )}
 
-      <div className="card-surface" style={{ padding: '1rem', overflowX: 'auto' }}>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Username</th>
-              <th>Role</th>
-              <th>Email</th>
-              <th>Status</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((u) => (
-              <tr key={u.id}>
-                <td>{u.full_name}</td>
-                <td>{u.username}</td>
-                <td>{u.role}</td>
-                <td>{u.email || '—'}</td>
-                <td>{u.status}</td>
+      <div className="card-surface" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Username</th>
+                <th>Role</th>
+                <th>Email</th>
+                <th>Status</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((u) => (
+                <tr key={u.id}>
+                  <td>{u.full_name}</td>
+                  <td>{u.username}</td>
+                  <td>{u.role}</td>
+                  <td>{u.email || '—'}</td>
+                  <td>
+                    <span
+                      className={`status-pill status-pill--${String(u.status || '').toLowerCase()}`}
+                    >
+                      {u.status}
+                    </span>
+                  </td>
                 <td>
                   {can('users.edit') ? (
                     <button type="button" className="btn btn-ghost" onClick={() => startEdit(u)}>
@@ -213,8 +220,9 @@ const UsersPanel: React.FC = () => {
                 </td>
               </tr>
             ) : null}
-          </tbody>
-        </table>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

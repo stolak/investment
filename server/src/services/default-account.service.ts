@@ -7,10 +7,22 @@ export const DEFAULT_ACCOUNT_KEYS = [
   'investment_asset',
   'cash_settlement',
   'realised_gain',
-  'realised_loss'
+  'realised_loss',
+  'investor_liability',
+  'capital_contribution',
+  'distribution_expense',
+  'fee_income'
 ] as const;
 
 export type DefaultAccountKey = (typeof DEFAULT_ACCOUNT_KEYS)[number];
+
+/** Phase 2 keys required for investment transaction posting. */
+export const TRANSACTION_ACCOUNT_KEYS = [
+  'investment_asset',
+  'cash_settlement',
+  'realised_gain',
+  'realised_loss'
+] as const satisfies readonly DefaultAccountKey[];
 
 export async function getDefaultAccountMap(organisationId: string) {
   const rows = await prisma.defaultAccountSetting.findMany({
@@ -31,16 +43,20 @@ export async function getDefaultAccountMap(organisationId: string) {
   return map;
 }
 
-export async function requireDefaultAccountMap(organisationId: string) {
+export async function requireAccountKeys(
+  organisationId: string,
+  keys: readonly DefaultAccountKey[]
+) {
   const map = await getDefaultAccountMap(organisationId);
-  const missing = DEFAULT_ACCOUNT_KEYS.filter((k) => !map[k]?.accountId);
+  const missing = keys.filter((k) => !map[k]?.accountId);
   if (missing.length) {
     throw httpError(400, `Default account mapping incomplete: ${missing.join(', ')}`);
   }
-  return map as Record<
-    DefaultAccountKey,
-    { settingId: string; accountId: string; account: any }
-  >;
+  return map as Record<DefaultAccountKey, { settingId: string; accountId: string; account: any }>;
+}
+
+export async function requireDefaultAccountMap(organisationId: string) {
+  return requireAccountKeys(organisationId, TRANSACTION_ACCOUNT_KEYS);
 }
 
 export async function listDefaults(actor: AuthUser) {

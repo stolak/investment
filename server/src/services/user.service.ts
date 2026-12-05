@@ -36,6 +36,10 @@ export async function createUser(actor: AuthUser, body: Record<string, any>) {
   const role = requireString(body.role, 'role');
   const password = requireString(body.password, 'password');
 
+  if (role === 'system_admin' && actor.role !== 'system_admin') {
+    throw httpError(403, 'Only system admins can assign the system_admin role');
+  }
+
   const roleRow = await prisma.role.findFirst({
     where: {
       code: role,
@@ -95,14 +99,18 @@ export async function updateUser(actor: AuthUser, id: string, body: Record<strin
     data.passwordHash = await bcrypt.hash(String(body.password), 10);
   }
   if (body.role) {
+    const nextRole = String(body.role);
+    if (nextRole === 'system_admin' && actor.role !== 'system_admin') {
+      throw httpError(403, 'Only system admins can assign the system_admin role');
+    }
     const roleRow = await prisma.role.findFirst({
       where: {
-        code: String(body.role),
+        code: nextRole,
         OR: [{ organisationId: actor.organisationId }, { organisationId: null }]
       }
     });
     if (!roleRow) throw httpError(400, 'Invalid role');
-    data.role = body.role;
+    data.role = nextRole;
     await prisma.userRole.deleteMany({ where: { userId: id } });
     await prisma.userRole.create({ data: { userId: id, roleId: roleRow.id } });
   }

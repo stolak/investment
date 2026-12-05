@@ -11,6 +11,11 @@ function fmt(n: unknown, digits = 2) {
   });
 }
 
+function statusClass(status: string | undefined) {
+  const s = String(status || 'active').toLowerCase();
+  return `status-pill status-pill--${s}`;
+}
+
 export const HoldingsPage: React.FC = () => {
   const [rows, setRows] = useState<any[]>([]);
   const [portfolios, setPortfolios] = useState<any[]>([]);
@@ -63,51 +68,55 @@ export const HoldingsPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="card-surface" style={{ padding: '1rem', overflowX: 'auto' }}>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Portfolio</th>
-              <th>Asset</th>
-              <th>Qty</th>
-              <th>Avg cost</th>
-              <th>Total cost</th>
-              <th>CCY</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
+      <div className="card-surface" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
               <tr>
-                <td colSpan={7} style={{ color: 'var(--ink-muted)' }}>
-                  No holdings yet. Post a buy transaction to open a position.
-                </td>
+                <th>Portfolio</th>
+                <th>Asset</th>
+                <th className="num">Qty</th>
+                <th className="num">Avg cost</th>
+                <th className="num">Total cost</th>
+                <th>CCY</th>
+                <th>Status</th>
               </tr>
-            ) : (
-              rows.map((row) => (
-                <tr key={row.id}>
-                  <td>
-                    {row.portfolio?.code || '—'}
-                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                      {row.portfolio?.name}
-                    </div>
+            </thead>
+            <tbody>
+              {rows.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ color: 'var(--ink-muted)', padding: '1.5rem 1rem' }}>
+                    No holdings yet. Post a buy transaction to open a position.
                   </td>
-                  <td>
-                    {row.asset?.code || '—'}
-                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                      {row.asset?.name}
-                    </div>
-                  </td>
-                  <td>{fmt(row.quantity, 6)}</td>
-                  <td>{fmt(row.average_cost, 6)}</td>
-                  <td>{fmt(row.total_cost, 2)}</td>
-                  <td>{row.currency || '—'}</td>
-                  <td style={{ textTransform: 'capitalize' }}>{row.status}</td>
                 </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+              ) : (
+                rows.map((row) => (
+                  <tr key={row.id}>
+                    <td>
+                      <div className="cell-stack">
+                        <span className="cell-stack__primary">{row.portfolio?.code || '—'}</span>
+                        <span className="muted">{row.portfolio?.name}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="cell-stack">
+                        <span className="cell-stack__primary">{row.asset?.code || '—'}</span>
+                        <span className="muted">{row.asset?.name}</span>
+                      </div>
+                    </td>
+                    <td className="num">{fmt(row.quantity, 4)}</td>
+                    <td className="num">{fmt(row.average_cost, 4)}</td>
+                    <td className="num">{fmt(row.total_cost, 2)}</td>
+                    <td>{row.currency || '—'}</td>
+                    <td>
+                      <span className={statusClass(row.status)}>{row.status || '—'}</span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

@@ -15,10 +15,11 @@ const emptyForm = {
 };
 
 function StatusBadge({ value }: { value: string }) {
-  const color = value === 'active' ? 'var(--ok)' : 'var(--ink-muted)';
+  if (!value) return <span>—</span>;
+  const s = String(value).toLowerCase();
   return (
-    <span style={{ color, fontWeight: 600, textTransform: 'capitalize' }}>
-      {String(value || '—').replace(/_/g, ' ')}
+    <span className={`status-pill status-pill--${s}`}>
+      {String(value).replace(/_/g, ' ')}
     </span>
   );
 }
@@ -200,7 +201,7 @@ export const PortfoliosPage: React.FC = () => {
         </form>
       )}
 
-      <div className="card-surface" style={{ padding: '1rem', overflowX: 'auto' }}>
+      <div className="card-surface" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', gap: 8, marginBottom: '0.75rem' }}>
           <input
             placeholder="Search portfolios…"
@@ -212,7 +213,8 @@ export const PortfoliosPage: React.FC = () => {
             Search
           </button>
         </div>
-        <table className="data-table">
+        <div className="table-wrap">
+          <table className="data-table">
           <thead>
             <tr>
               <th>Code</th>
@@ -254,7 +256,8 @@ export const PortfoliosPage: React.FC = () => {
               </tr>
             ) : null}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

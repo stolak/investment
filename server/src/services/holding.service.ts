@@ -42,7 +42,8 @@ export async function listHoldings(
         : {})
     },
     include: holdingInclude,
-    orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }]
+    orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+    take: 100
   });
   return serialize(rows);
 }
@@ -172,8 +173,9 @@ export async function applySale(
     : existing.totalCost.sub(costReleased).toDecimalPlaces(2);
   const newAvg = closed ? new Prisma.Decimal(0) : existing.averageCost;
 
-  const updated = await db.holding.update({
-    where: { id: existing.id },
+  // Conditional update prevents oversell under concurrent posts
+  const claimed = await db.holding.updateMany({
+    where: { id: existing.id, quantity: { gte: qty } },
     data: {
       quantity: newQty,
       totalCost: newTotal,
@@ -181,14 +183,17 @@ export async function applySale(
       status: closed ? 'closed' : 'active'
     }
   });
+  if (claimed.count === 0) {
+    throw httpError(400, 'Insufficient quantity (concurrent sale)');
+  }
 
   return {
-    holdingId: updated.id,
-    quantity: updated.quantity,
-    averageCost: updated.averageCost,
-    totalCost: updated.totalCost,
+    holdingId: existing.id,
+    quantity: newQty,
+    averageCost: newAvg,
+    totalCost: newTotal,
     costReleased,
     realisedGainLoss,
-    status: updated.status
+    status: closed ? 'closed' : 'active'
   };
 }

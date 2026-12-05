@@ -10,6 +10,7 @@ import {
 } from '../utils/helpers.js';
 import type { AuthUser } from '../types/express/index.js';
 import { writeAudit } from './audit.service.js';
+import { syncJournalAfterCreate } from './sync.service.js';
 
 type DbClient = Prisma.TransactionClient | typeof prisma;
 
@@ -133,6 +134,8 @@ export async function createBalancedJournal(
     include: journalInclude
   });
 
+  const result = serialize(created);
+
   if (!tx) {
     await writeAudit({
       user: actor,
@@ -142,9 +145,13 @@ export async function createBalancedJournal(
       entityId: created.id,
       summary: `Posted journal ${entryNumber}`
     });
+    // Local journal already committed — sync to TradeStratix; never fail the post
+    await syncJournalAfterCreate(actor, result as any);
   }
+  // When called inside a Prisma transaction, callers must invoke
+  // syncJournalAfterCreate(actor, journalId) AFTER the outer $transaction commits.
 
-  return serialize(created);
+  return result;
 }
 
 export async function listJournals(
@@ -168,7 +175,8 @@ export async function listJournals(
         : {})
     },
     include: journalInclude,
-    orderBy: { createdAt: 'desc' }
+    orderBy: { createdAt: 'desc' },
+    take: 100
   });
   return serialize(rows);
 }
@@ -180,4 +188,75 @@ export async function getJournal(actor: AuthUser, id: string) {
   });
   if (!row) throw httpError(404, 'Journal not found');
   return serialize(row);
+}
+
+/**
+ * Create an offsetting reversal journal for a posted entry.
+ * Idempotency key: `reversal:{originalId}` — repeat calls return the same reversal.
+ * Marks the original entry status = reversed.
+ * Requires permission accounting.reverse (enforced at route).
+ */
+export async function reverseJournal(actor: AuthUser, id: string) {
+  const original = await prisma.journalEntry.findFirst({
+    where: { id, organisationId: actor.organisationId },
+    include: journalInclude
+  });
+  if (!original) throw httpError(404, 'Journal not found');
+  if (original.status === 'reversed') {
+    // Return existing reversal if present
+    const existingReversal = await prisma.journalEntry.findFirst({
+      where: {
+        organisationId: actor.organisationId,
+        idempotencyKey: `reversal:${id}`
+      },
+      include: journalInclude
+    });
+    if (existingReversal) return serialize(existingReversal);
+    throw httpError(400, 'Journal is already reversed');
+  }
+  if (original.status !== 'posted') {
+    throw httpError(400, 'Only posted journals can be reversed');
+  }
+  if (!original.lines.length) {
+    throw httpError(400, 'Journal has no lines to reverse');
+  }
+
+  const idempotencyKey = `reversal:${id}`;
+
+  // Swap debit/credit on every line
+  const lines: JournalLineInput[] = original.lines.map((line) => ({
+    accountId: line.accountId,
+    debit: line.credit,
+    credit: line.debit,
+    description: line.description
+      ? `Reversal: ${line.description}`
+      : `Reversal of ${original.entryNumber}`
+  }));
+
+  const reversal = await createBalancedJournal(actor, {
+    transactionDate: original.transactionDate,
+    memo: `Reversal of ${original.entryNumber}${original.memo ? `: ${original.memo}` : ''}`,
+    sourceType: 'journal_reversal',
+    sourceId: original.id,
+    idempotencyKey,
+    currencyCode: original.currencyCode,
+    lines
+  });
+
+  // Mark original reversed (idempotent createBalancedJournal may return existing reversal)
+  await prisma.journalEntry.update({
+    where: { id: original.id },
+    data: { status: 'reversed' }
+  });
+  await writeAudit({
+    user: actor,
+    action: 'reverse',
+    module: 'accounting',
+    entityType: 'JournalEntry',
+    entityId: original.id,
+    summary: `Reversed journal ${original.entryNumber}`,
+    metadata: { reversal_id: (reversal as { id?: string }).id }
+  });
+
+  return reversal;
 }

@@ -205,6 +205,25 @@ export async function listUnitHolders(actor: AuthUser, investorId: string) {
   return serialize(rows);
 }
 
+export async function listAllUnitHolders(
+  actor: AuthUser,
+  opts?: { fund_id?: string; investor_id?: string }
+) {
+  const rows = await prisma.unitHolder.findMany({
+    where: {
+      organisationId: actor.organisationId,
+      ...(opts?.fund_id ? { fundId: opts.fund_id } : {}),
+      ...(opts?.investor_id ? { investorId: opts.investor_id } : {})
+    },
+    include: {
+      fund: { select: { id: true, code: true, name: true, status: true } },
+      investor: { select: { id: true, code: true, fullName: true } }
+    },
+    orderBy: { openedAt: 'desc' }
+  });
+  return serialize(rows);
+}
+
 export async function createUnitHolder(
   actor: AuthUser,
   investorId: string,

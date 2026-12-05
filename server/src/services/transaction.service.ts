@@ -15,6 +15,7 @@ import { writeAudit } from './audit.service.js';
 import { applySale, upsertHoldingOnBuy } from './holding.service.js';
 import { createBalancedJournal } from './journal.service.js';
 import { requireDefaultAccountMap } from './default-account.service.js';
+import { syncJournalAfterCreate } from './sync.service.js';
 
 const txnInclude = {
   portfolio: { select: { id: true, code: true, name: true, fundId: true, status: true } },
@@ -95,7 +96,8 @@ export async function listTransactions(
         : {})
     },
     include: txnInclude,
-    orderBy: { createdAt: 'desc' }
+    orderBy: { createdAt: 'desc' },
+    take: 100
   });
   return serialize(rows);
 }
@@ -439,6 +441,15 @@ export async function postTransaction(actor: AuthUser, id: string) {
   const now = new Date();
 
   const posted = await prisma.$transaction(async (tx) => {
+    // Claim approved → posted first to prevent double-post races
+    const claimed = await tx.investmentTransaction.updateMany({
+      where: { id, organisationId: actor.organisationId, status: 'approved' },
+      data: { status: 'posted', postedById: actor.id, postedAt: now }
+    });
+    if (claimed.count === 0) {
+      throw httpError(400, 'Transaction already posted or not approved');
+    }
+
     let realisedGainLoss: Prisma.Decimal | null = null;
     let costReleased: Prisma.Decimal | null = null;
 
@@ -534,9 +545,6 @@ export async function postTransaction(actor: AuthUser, id: string) {
     const updated = await tx.investmentTransaction.update({
       where: { id },
       data: {
-        status: 'posted',
-        postedById: actor.id,
-        postedAt: now,
         journalEntryId: journalId,
         realisedGainLoss: realisedGainLoss
       },
@@ -555,6 +563,10 @@ export async function postTransaction(actor: AuthUser, id: string) {
     entityId: id,
     summary: `Posted ${existing.code}`
   });
+
+  if (posted.journalEntryId) {
+    await syncJournalAfterCreate(actor, posted.journalEntryId);
+  }
 
   return serialize(posted);
 }

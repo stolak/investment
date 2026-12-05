@@ -666,32 +666,167 @@ a {
   max-width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-elevated);
 }
 
-.table {
+/* `.data-table` is used across IMS pages; `.table` kept for TradeStratix parity */
+.table,
+.data-table {
   width: 100%;
-  min-width: 560px;
-  border-collapse: collapse;
+  min-width: 640px;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: auto;
+  background: var(--bg-elevated);
 }
 
 .table th,
-.table td {
+.table td,
+.data-table th,
+.data-table td {
   text-align: left;
-  padding: 0.75rem 0.85rem;
+  padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--line);
-  font-size: 0.92rem;
+  font-size: 0.9rem;
+  line-height: 1.35;
   vertical-align: top;
-  word-break: break-word;
+  color: var(--ink);
 }
 
-.table th {
+.table th,
+.data-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f8fafc;
   color: var(--ink-muted);
   font-weight: 600;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
+  border-bottom: 1px solid #dbe3ec;
+}
+
+.table tbody tr:last-child td,
+.data-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover td,
+.data-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--brand-soft) 55%, #fff);
+}
+
+.table .num,
+.data-table .num,
+.table td.num,
+.data-table td.num,
+.table th.num,
+.data-table th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+  white-space: nowrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.86rem;
+}
+
+.table .muted,
+.data-table .muted {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.table .cell-stack,
+.data-table .cell-stack {
+  display: grid;
+  gap: 0.12rem;
+  min-width: 8rem;
+}
+
+.table .cell-stack__primary,
+.data-table .cell-stack__primary {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: capitalize;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+}
+
+.status-pill--active,
+.status-pill--posted,
+.status-pill--published,
+.status-pill--completed,
+.status-pill--paid,
+.status-pill--approved,
+.status-pill--synced,
+.status-pill--verified {
+  background: #e8f7ef;
+  color: var(--ok);
+  border-color: #b7e4c7;
+}
+
+.status-pill--pending,
+.status-pill--pending_approval,
+.status-pill--draft,
+.status-pill--processing,
+.status-pill--partial,
+.status-pill--partially_paid,
+.status-pill--in_review {
+  background: #fff7e8;
+  color: var(--warn);
+  border-color: #f0d3a0;
+}
+
+.status-pill--rejected,
+.status-pill--failed,
+.status-pill--cancelled,
+.status-pill--cancelledled,
+.status-pill--error {
+  background: #fdecec;
+  color: var(--danger);
+  border-color: #f0b8b8;
+}
+
+.status-pill--closed,
+.status-pill--inactive,
+.status-pill--skippedled {
+  background: #eef2f6;
+  color: var(--ink-muted);
+  border-color: #d5dde6;
+}
+
+/* Card that only wraps a table: remove double padding feel */
+.card-surface > .table-wrap {
+  border: none;
+  border-radius: 0;
+  margin: -0.15rem;
+}
+
+.card-surface > .table,
+.card-surface > .data-table {
+  min-width: 100%;
 }
 
 .page-stack {

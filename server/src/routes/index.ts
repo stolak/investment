@@ -11,6 +11,19 @@ import holdingRoutes from './holding.routes.js';
 import transactionRoutes from './transaction.routes.js';
 import journalRoutes from './journal.routes.js';
 import accountingRoutes from './accounting.routes.js';
+import subscriptionRoutes from './subscription.routes.js';
+import redemptionRoutes from './redemption.routes.js';
+import capitalCallRoutes from './capital-call.routes.js';
+import distributionRoutes from './distribution.routes.js';
+import dividendRoutes from './dividend.routes.js';
+import marketPriceRoutes from './market-price.routes.js';
+import valuationRoutes from './valuation.routes.js';
+import navRoutes from './nav.routes.js';
+import unitPriceRoutes from './unit-price.routes.js';
+import integrationRoutes from './integration.routes.js';
+import dashboardRoutes from './dashboard.routes.js';
+import reportsRoutes from './reports.routes.js';
+import notificationRoutes from './notification.routes.js';
 
 const router = Router();
 
@@ -26,5 +39,18 @@ router.use('/holdings', holdingRoutes);
 router.use('/transactions', transactionRoutes);
 router.use('/journals', journalRoutes);
 router.use('/accounting', accountingRoutes);
+router.use('/subscriptions', subscriptionRoutes);
+router.use('/redemptions', redemptionRoutes);
+router.use('/capital-calls', capitalCallRoutes);
+router.use('/distributions', distributionRoutes);
+router.use('/dividends', dividendRoutes);
+router.use('/market-prices', marketPriceRoutes);
+router.use('/valuations', valuationRoutes);
+router.use('/nav', navRoutes);
+router.use('/unit-prices', unitPriceRoutes);
+router.use('/integrations', integrationRoutes);
+router.use('/dashboard', dashboardRoutes);
+router.use('/reports', reportsRoutes);
+router.use('/notifications', notificationRoutes);
 
 export default router;

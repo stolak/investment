@@ -16,18 +16,11 @@ const emptyForm = {
 };
 
 function StatusBadge({ value }: { value: string }) {
-  const map: Record<string, string> = {
-    draft: 'var(--ink-muted)',
-    pending_approval: 'var(--warn, #b45309)',
-    approved: 'var(--accent, #0f766e)',
-    posted: 'var(--ok)',
-    rejected: 'var(--danger, #b91c1c)',
-    cancelled: 'var(--ink-muted)',
-    reversed: 'var(--ink-muted)'
-  };
+  if (!value) return <span>—</span>;
+  const s = String(value).toLowerCase();
   return (
-    <span style={{ color: map[value] || 'var(--ink)', fontWeight: 600, textTransform: 'capitalize' }}>
-      {String(value || '—').replace(/_/g, ' ')}
+    <span className={`status-pill status-pill--${s}`}>
+      {String(value).replace(/_/g, ' ')}
     </span>
   );
 }
@@ -261,23 +254,24 @@ export const TransactionsPage: React.FC = () => {
         </form>
       )}
 
-      <div className="card-surface" style={{ padding: '1rem', overflowX: 'auto' }}>
-        <table className="data-table">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Type</th>
-              <th>Portfolio</th>
-              <th>Asset</th>
-              <th>Qty</th>
-              <th>Price</th>
-              <th>Net</th>
-              <th>P&amp;L</th>
-              <th>Status</th>
-              <th>Journal</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
+      <div className="card-surface" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Type</th>
+                <th>Portfolio</th>
+                <th>Asset</th>
+                <th className="num">Qty</th>
+                <th className="num">Price</th>
+                <th className="num">Net</th>
+                <th className="num">P&amp;L</th>
+                <th>Status</th>
+                <th>Journal</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
           <tbody>
             {rows.length === 0 ? (
               <tr>
@@ -295,10 +289,10 @@ export const TransactionsPage: React.FC = () => {
                     <td style={{ textTransform: 'uppercase' }}>{row.txn_type}</td>
                     <td>{row.portfolio?.code || '—'}</td>
                     <td>{row.asset?.code || '—'}</td>
-                    <td>{fmt(row.quantity, 6)}</td>
-                    <td>{fmt(row.price, 6)}</td>
-                    <td>{fmt(row.net_amount, 2)}</td>
-                    <td>
+                    <td className="num">{fmt(row.quantity, 6)}</td>
+                    <td className="num">{fmt(row.price, 6)}</td>
+                    <td className="num">{fmt(row.net_amount, 2)}</td>
+                    <td className="num">
                       {row.realised_gain_loss == null ? '—' : fmt(row.realised_gain_loss, 2)}
                     </td>
                     <td>
@@ -366,7 +360,8 @@ export const TransactionsPage: React.FC = () => {
               })
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </div>
     </div>
   );

@@ -31,7 +31,10 @@ export function roundMoney(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
-export function toDec(n: number | string): Prisma.Decimal {
+export function toDec(n: Prisma.Decimal | number | string): Prisma.Decimal {
+  if (n instanceof Prisma.Decimal || Prisma.Decimal.isDecimal(n)) {
+    return n as Prisma.Decimal;
+  }
   return new Prisma.Decimal(typeof n === 'number' ? roundMoney(n) : n);
 }
 
@@ -87,9 +90,25 @@ export function allocateNextCode(existingCodes: string[], prefix: string, width 
   return `${prefix}-${String(max + 1).padStart(width, '0')}`;
 }
 
+export type OrgCodeKind =
+  | 'investor'
+  | 'fund'
+  | 'asset'
+  | 'portfolio'
+  | 'unitHolder'
+  | 'transaction'
+  | 'journal'
+  | 'subscription'
+  | 'redemption'
+  | 'capitalCall'
+  | 'distribution'
+  | 'dividend'
+  | 'valuation'
+  | 'nav';
+
 export async function nextOrgCode(
   organisationId: string,
-  kind: 'investor' | 'fund' | 'asset' | 'portfolio' | 'unitHolder' | 'transaction' | 'journal',
+  kind: OrgCodeKind,
   prefix: string
 ): Promise<string> {
   const { prisma } = await import('./prisma.js');
@@ -152,6 +171,62 @@ export async function nextOrgCode(
           select: { entryNumber: true }
         })
       ).map((r) => r.entryNumber);
+      break;
+    case 'subscription':
+      codes = (
+        await prisma.subscription.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'redemption':
+      codes = (
+        await prisma.redemption.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'capitalCall':
+      codes = (
+        await prisma.capitalCall.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'distribution':
+      codes = (
+        await prisma.distribution.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'dividend':
+      codes = (
+        await prisma.dividendDeclaration.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'valuation':
+      codes = (
+        await prisma.valuationRun.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'nav':
+      codes = (
+        await prisma.navRecord.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
       break;
   }
 
