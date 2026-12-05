@@ -17,20 +17,48 @@ Monorepo, MySQL `investment` DB synced, auth/RBAC/admin shell verified (login + 
 | Users & Roles UI | Done | List/create/edit; permission matrix |
 | Dashboard KPI zero-state | Done | No invented financial figures |
 | Client production build | Done | `tsc` + Vite build OK |
-| Domain modules | Not started | Phase 1+ |
 
-### Next — Phase 1 (masters)
+## Phase 1 — Masters (complete)
 
-1. Investors + KYC fields  
-2. Funds + unit-holder accounts  
-3. Asset categories + asset register  
-4. Portfolios linked to funds  
+| Area | Status | Notes |
+|------|--------|-------|
+| Prisma masters | Done | AssetCategory, Asset, Fund, Portfolio, Investor, UnitHolder, EntityNote |
+| Seed asset categories | Done | EQUITY, BOND, FUND_UNIT, CASH, OTHER |
+| Investors API + unit holders | Done | Smoke-tested INV/UHA codes |
+| Funds / Assets / Portfolios APIs | Done | Smoke-tested FND/AST/PRT |
+| Client pages | Done | List + create/edit forms wired in App |
+| Auto codes | Done | INV/FND/AST/PRT/UHA-000001 |
+
+### Optional later polish
+
+- EntityNote CRUD UI, deeper KYC attachments
+
+## Phase 2 — Holdings & investment transactions (complete)
+
+| Area | Status | Notes |
+|------|--------|-------|
+| Prisma Holding / InvestmentTransaction | Done | Unique portfolio+asset; TXN codes; maker-checker fields |
+| Local GL (GlAccount, defaults, JournalEntry/Line) | Done | Seeded 1100/1200/4100/5100 + DefaultAccountSetting keys |
+| ApprovalRecord | Done | submit / approve / reject / post |
+| Holding service (WAC buy/sell) | Done | Weighted average cost; close when qty=0 |
+| Journal service | Done | Balanced, idempotent, posts immediately |
+| Transaction workflow | Done | draft → submit → approve (no self-approve) → post + journal |
+| APIs | Done | `/holdings`, `/transactions`, `/journals`, `/accounting/defaults` |
+| Client | Done | HoldingsPage, TransactionsPage, Accounting journals list |
+| ROLE_ACCESS | Done | fund_accountant: transactions create/edit + assets/portfolios view |
+| Auto codes | Done | TXN / JE via `nextOrgCode` |
+
+### Optional later polish
+
+- Transaction reverse / income txn type
+- CoA CRUD UI beyond default mapping
+- Portfolio detail holdings/txns tabs
 
 ## Phase map (from IMPLEMENTATION_PLAN)
 
 - **Phase 0:** Auth, RBAC, shell — **complete**
-- **Phase 1:** Masters (investors, funds, assets, portfolios)
-- **Phase 2:** Holdings + investment transactions + journals
+- **Phase 1:** Masters — **complete**
+- **Phase 2:** Holdings + investment transactions + journals — **complete**
 - **Phase 3:** Subscriptions / redemptions / capital / dividends
 - **Phase 4:** Valuation + NAV
 - **Phase 5:** TradeStratix integration

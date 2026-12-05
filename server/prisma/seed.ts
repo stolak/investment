@@ -198,7 +198,9 @@ const ROLE_ACCESS: Record<string, { menus: string[] | '*'; permissions: string[]
     menus: [
       'dashboard',
       'portfolios',
+      'assets',
       'holdings',
+      'transactions',
       'funds',
       'nav',
       'unit_pricing',
@@ -215,7 +217,11 @@ const ROLE_ACCESS: Record<string, { menus: string[] | '*'; permissions: string[]
     permissions: [
       'dashboard.view',
       'portfolios.view',
+      'assets.view',
       'holdings.view',
+      'transactions.view',
+      'transactions.create',
+      'transactions.edit',
       'funds.*',
       'nav.*',
       'nav.calculate',
@@ -508,6 +514,93 @@ async function main() {
         status: 'active'
       }
     });
+  }
+
+  // Default asset categories (idempotent)
+  const DEFAULT_CATEGORIES = [
+    { code: 'EQUITY', name: 'Equity', sortOrder: 1 },
+    { code: 'BOND', name: 'Bond', sortOrder: 2 },
+    { code: 'FUND_UNIT', name: 'Fund Unit', sortOrder: 3 },
+    { code: 'CASH', name: 'Cash', sortOrder: 4 },
+    { code: 'OTHER', name: 'Other', sortOrder: 5 }
+  ];
+  for (const cat of DEFAULT_CATEGORIES) {
+    const existing = await prisma.assetCategory.findFirst({
+      where: { organisationId: org.id, code: cat.code }
+    });
+    if (!existing) {
+      await prisma.assetCategory.create({
+        data: {
+          id: id('acat'),
+          organisationId: org.id,
+          code: cat.code,
+          name: cat.name,
+          sortOrder: cat.sortOrder,
+          isActive: true
+        }
+      });
+    } else {
+      await prisma.assetCategory.update({
+        where: { id: existing.id },
+        data: { name: cat.name, sortOrder: cat.sortOrder, isActive: true }
+      });
+    }
+  }
+
+  // Default GL accounts + account settings (idempotent)
+  const DEFAULT_GL_ACCOUNTS = [
+    { code: '1100', name: 'Investment Assets', accountType: 'asset', settingKey: 'investment_asset' },
+    { code: '1200', name: 'Cash / Settlement', accountType: 'asset', settingKey: 'cash_settlement' },
+    { code: '4100', name: 'Realised Gains', accountType: 'revenue', settingKey: 'realised_gain' },
+    { code: '5100', name: 'Realised Losses', accountType: 'expense', settingKey: 'realised_loss' }
+  ];
+  for (const acct of DEFAULT_GL_ACCOUNTS) {
+    let gl = await prisma.glAccount.findFirst({
+      where: { organisationId: org.id, code: acct.code }
+    });
+    if (!gl) {
+      gl = await prisma.glAccount.create({
+        data: {
+          id: id('gla'),
+          organisationId: org.id,
+          code: acct.code,
+          name: acct.name,
+          accountType: acct.accountType,
+          isActive: true,
+          isSystem: true
+        }
+      });
+    } else {
+      gl = await prisma.glAccount.update({
+        where: { id: gl.id },
+        data: {
+          name: acct.name,
+          accountType: acct.accountType,
+          isActive: true,
+          isSystem: true
+        }
+      });
+    }
+
+    const existingSetting = await prisma.defaultAccountSetting.findFirst({
+      where: { organisationId: org.id, settingKey: acct.settingKey }
+    });
+    if (!existingSetting) {
+      await prisma.defaultAccountSetting.create({
+        data: {
+          id: id('das'),
+          organisationId: org.id,
+          settingKey: acct.settingKey,
+          accountId: gl.id,
+          description: `Default ${acct.name}`
+        }
+      });
+    } else {
+      await prisma.defaultAccountSetting.update({
+        where: { id: existingSetting.id },
+        data: { accountId: gl.id, description: `Default ${acct.name}` }
+      });
+    }
   }
 
   const adminRole = roleByCode.get('system_admin')!;

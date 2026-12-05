@@ -6,6 +6,13 @@ import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { UsersPage } from './pages/UsersPage';
 import { AuditPage } from './pages/AuditPage';
+import { InvestorsPage } from './pages/InvestorsPage';
+import { FundsPage } from './pages/FundsPage';
+import { AssetsPage } from './pages/AssetsPage';
+import { PortfoliosPage } from './pages/PortfoliosPage';
+import { HoldingsPage } from './pages/HoldingsPage';
+import { TransactionsPage } from './pages/TransactionsPage';
+import { AccountingPage } from './pages/AccountingPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { getRouteFromLocation, ROUTES, ROUTE_TITLES, setRouteInLocation } from './routes';
 import { APP_NAME } from './utils/env';
@@ -76,6 +83,70 @@ export const App: React.FC = () => {
         <AuditPage />
       ) : (
         <PlaceholderPage title="Audit Log" description="You do not have permission to view audit logs." />
+      );
+      break;
+    case ROUTES.INVESTORS:
+      content = can('investors.view') ? (
+        <InvestorsPage />
+      ) : (
+        <PlaceholderPage title="Investors" description="You do not have permission to view investors." />
+      );
+      break;
+    case ROUTES.FUNDS:
+      content = can('funds.view') ? (
+        <FundsPage />
+      ) : (
+        <PlaceholderPage title="Funds" description="You do not have permission to view funds." />
+      );
+      break;
+    case ROUTES.ASSETS:
+      content = can('assets.view') ? (
+        <AssetsPage />
+      ) : (
+        <PlaceholderPage
+          title="Asset Register"
+          description="You do not have permission to view assets."
+        />
+      );
+      break;
+    case ROUTES.PORTFOLIOS:
+      content = can('portfolios.view') ? (
+        <PortfoliosPage />
+      ) : (
+        <PlaceholderPage
+          title="Portfolios"
+          description="You do not have permission to view portfolios."
+        />
+      );
+      break;
+    case ROUTES.HOLDINGS:
+      content = can('holdings.view') ? (
+        <HoldingsPage />
+      ) : (
+        <PlaceholderPage
+          title="Holdings"
+          description="You do not have permission to view holdings."
+        />
+      );
+      break;
+    case ROUTES.TRANSACTIONS:
+      content = can('transactions.view') ? (
+        <TransactionsPage />
+      ) : (
+        <PlaceholderPage
+          title="Investment Transactions"
+          description="You do not have permission to view transactions."
+        />
+      );
+      break;
+    case ROUTES.ACCOUNTING:
+      content = can('accounting.view') ? (
+        <AccountingPage />
+      ) : (
+        <PlaceholderPage
+          title="Accounting"
+          description="You do not have permission to view accounting."
+        />
       );
       break;
     case ROUTES.SETTINGS:

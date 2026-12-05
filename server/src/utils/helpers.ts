@@ -68,3 +68,110 @@ export function parseJsonArray(value: string | null | undefined): string[] {
     return [];
   }
 }
+
+export function pick(body: Record<string, any>, ...keys: string[]): unknown {
+  for (const key of keys) {
+    if (body[key] !== undefined) return body[key];
+  }
+  return undefined;
+}
+
+/** Allocate INV-000001 style codes from existing values. */
+export function allocateNextCode(existingCodes: string[], prefix: string, width = 6): string {
+  const re = new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(\\d+)$`, 'i');
+  let max = 0;
+  for (const code of existingCodes) {
+    const m = String(code).match(re);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return `${prefix}-${String(max + 1).padStart(width, '0')}`;
+}
+
+export async function nextOrgCode(
+  organisationId: string,
+  kind: 'investor' | 'fund' | 'asset' | 'portfolio' | 'unitHolder' | 'transaction' | 'journal',
+  prefix: string
+): Promise<string> {
+  const { prisma } = await import('./prisma.js');
+  const startsWith = `${prefix}-`;
+  let codes: string[] = [];
+
+  switch (kind) {
+    case 'investor':
+      codes = (
+        await prisma.investor.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'fund':
+      codes = (
+        await prisma.fund.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'asset':
+      codes = (
+        await prisma.asset.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'portfolio':
+      codes = (
+        await prisma.portfolio.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'unitHolder':
+      codes = (
+        await prisma.unitHolder.findMany({
+          where: { organisationId, accountNumber: { startsWith } },
+          select: { accountNumber: true }
+        })
+      ).map((r) => r.accountNumber);
+      break;
+    case 'transaction':
+      codes = (
+        await prisma.investmentTransaction.findMany({
+          where: { organisationId, code: { startsWith } },
+          select: { code: true }
+        })
+      ).map((r) => r.code);
+      break;
+    case 'journal':
+      codes = (
+        await prisma.journalEntry.findMany({
+          where: { organisationId, entryNumber: { startsWith } },
+          select: { entryNumber: true }
+        })
+      ).map((r) => r.entryNumber);
+      break;
+  }
+
+  return allocateNextCode(codes, prefix);
+}
+
+export function optionalDate(value: unknown): Date | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const d = new Date(String(value));
+  if (Number.isNaN(d.getTime())) throw httpError(400, 'Invalid date');
+  return d;
+}
+
+export function optionalDecimal(value: unknown): Prisma.Decimal | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  try {
+    return new Prisma.Decimal(String(value));
+  } catch {
+    throw httpError(400, 'Invalid decimal value');
+  }
+}
