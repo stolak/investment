@@ -42,6 +42,25 @@ After `npx prisma db seed` (server):
 
 Use two different users to exercise approve steps (maker ≠ checker).
 
+### Sample learning data (after seed)
+
+`npx prisma db seed` also loads a demo book you can click through:
+
+| Item | Code / note |
+|------|-------------|
+| Fund | `FND-DEMO` — Alpha Equity Unit Trust |
+| Portfolio | `PRT-DEMO` — Core Equity Book |
+| Assets | `AST-DANGCEM`, `AST-MTNN`, `AST-FGN2030` + today's market prices |
+| Investors | `INV-ADA`, `INV-LAGOS` (KYC verified, unit accounts open) |
+| Posted buys | `TXN-DEMO-001…003` + holdings |
+| Pending trade | `TXN-DEMO-PENDING` — approve as accountant / MD |
+| Published NAV | `NAV-DEMO-001` → unit price **100** |
+| Draft NAV | `NAV-DEMO-DRAFT` — practice submit → approve → publish |
+| Posted subs | `SUB-DEMO-ADA`, `SUB-DEMO-LAGOS` |
+| Pending sub/red | `SUB-DEMO-PENDING`, `RED-DEMO-PENDING` |
+
+Suggested practice: log in as `investment_ops` to browse, then as `fund_accountant` or `managing_director` to approve pending items and post.
+
 ---
 
 ## Happy path (screens)

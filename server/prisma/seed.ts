@@ -749,6 +749,13 @@ async function main() {
     await prisma.userRole.create({ data: { userId: mdUser.id, roleId: mdRole.id } });
   }
 
+  const demo = await seedLearningDemo({
+    organisationId: org.id,
+    adminId: admin.id,
+    opsId: opsUser.id,
+    accountantId: accountant.id
+  });
+
   console.log('Seed complete.');
   console.log(`  Organisation: ${org.name} (${org.id})`);
   console.log(`  Admin:        admin / Admin@123`);
@@ -758,6 +765,643 @@ async function main() {
   console.log(`  Permissions:  ${allCodes.length}`);
   console.log(`  Roles:        ${SYSTEM_ROLES.length}`);
   console.log(`  Menus:        ${MENUS.length}`);
+  console.log('  Learning demo:');
+  console.log(`    Fund:         ${demo.fundCode} — ${demo.fundName}`);
+  console.log(`    Portfolio:    ${demo.portfolioCode}`);
+  console.log(`    Assets:       ${demo.assetCodes.join(', ')}`);
+  console.log(`    Investors:    ${demo.investorCodes.join(', ')}`);
+  console.log(`    Unit price:   ${demo.unitPrice} (published NAV)`);
+  console.log(`    Try next:     approve pending SUB/TXN as fund_accountant or managing_director`);
+}
+
+/** Sample unit-trust book so a new learner can click through the happy path. */
+async function seedLearningDemo(opts: {
+  organisationId: string;
+  adminId: string;
+  opsId: string;
+  accountantId: string;
+}) {
+  const { organisationId: orgId, adminId, opsId, accountantId } = opts;
+
+  const day = (offset = 0) => {
+    const d = new Date();
+    d.setUTCHours(12, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() + offset);
+    return d;
+  };
+
+  async function upsertByCode<T extends { id: string }>(
+    find: () => Promise<T | null>,
+    create: () => Promise<T>,
+    update: (row: T) => Promise<T>
+  ) {
+    const existing = await find();
+    return existing ? update(existing) : create();
+  }
+
+  const equityCat = await prisma.assetCategory.findFirst({
+    where: { organisationId: orgId, code: 'EQUITY' }
+  });
+  const fixedCat = await prisma.assetCategory.findFirst({
+    where: { organisationId: orgId, code: 'FIXED_INCOME' }
+  });
+
+  const fund = await upsertByCode(
+    () => prisma.fund.findFirst({ where: { organisationId: orgId, code: 'FND-DEMO' } }),
+    () =>
+      prisma.fund.create({
+        data: {
+          id: id('fnd'),
+          organisationId: orgId,
+          code: 'FND-DEMO',
+          name: 'Alpha Equity Unit Trust',
+          strategy: 'Nigerian equity growth',
+          baseCurrency: 'NGN',
+          inceptionDate: day(-120),
+          status: 'active',
+          description: 'Demo open-ended unit trust for learning the IMS dealing cycle.',
+          outstandingUnits: 0,
+          createdById: adminId
+        }
+      }),
+    (row) =>
+      prisma.fund.update({
+        where: { id: row.id },
+        data: {
+          name: 'Alpha Equity Unit Trust',
+          strategy: 'Nigerian equity growth',
+          status: 'active',
+          description: 'Demo open-ended unit trust for learning the IMS dealing cycle.'
+        }
+      })
+  );
+
+  const portfolio = await upsertByCode(
+    () => prisma.portfolio.findFirst({ where: { organisationId: orgId, code: 'PRT-DEMO' } }),
+    () =>
+      prisma.portfolio.create({
+        data: {
+          id: id('prt'),
+          organisationId: orgId,
+          fundId: fund.id,
+          code: 'PRT-DEMO',
+          name: 'Core Equity Book',
+          baseCurrency: 'NGN',
+          status: 'active',
+          inceptionDate: day(-120),
+          managerName: 'Demo Portfolio Manager',
+          description: 'Main dealing book for Alpha Equity Unit Trust.',
+          createdById: adminId
+        }
+      }),
+    (row) =>
+      prisma.portfolio.update({
+        where: { id: row.id },
+        data: {
+          fundId: fund.id,
+          name: 'Core Equity Book',
+          status: 'active',
+          managerName: 'Demo Portfolio Manager'
+        }
+      })
+  );
+
+  const assetDefs = [
+    {
+      code: 'AST-DANGCEM',
+      name: 'Dangote Cement',
+      assetClass: 'equity',
+      ticker: 'DANGCEM',
+      exchange: 'NGX',
+      categoryId: equityCat?.id ?? null,
+      price: 678,
+      qty: 4000,
+      buyPrice: 650
+    },
+    {
+      code: 'AST-MTNN',
+      name: 'MTN Nigeria',
+      assetClass: 'equity',
+      ticker: 'MTNN',
+      exchange: 'NGX',
+      categoryId: equityCat?.id ?? null,
+      price: 220,
+      qty: 8000,
+      buyPrice: 205
+    },
+    {
+      code: 'AST-FGN2030',
+      name: 'FGN Bond 2030',
+      assetClass: 'bond',
+      ticker: 'FGN2030',
+      exchange: 'FMDQ',
+      categoryId: fixedCat?.id ?? null,
+      price: 98.5,
+      qty: 5000,
+      buyPrice: 97
+    }
+  ] as const;
+
+  const assets: Array<{ id: string; code: string; price: number; qty: number; buyPrice: number }> =
+    [];
+  for (const a of assetDefs) {
+    const row = await upsertByCode(
+      () => prisma.asset.findFirst({ where: { organisationId: orgId, code: a.code } }),
+      () =>
+        prisma.asset.create({
+          data: {
+            id: id('ast'),
+            organisationId: orgId,
+            categoryId: a.categoryId,
+            code: a.code,
+            name: a.name,
+            assetClass: a.assetClass,
+            currency: 'NGN',
+            ticker: a.ticker,
+            exchange: a.exchange,
+            status: 'active',
+            createdById: adminId
+          }
+        }),
+      (existing) =>
+        prisma.asset.update({
+          where: { id: existing.id },
+          data: {
+            name: a.name,
+            assetClass: a.assetClass,
+            categoryId: a.categoryId,
+            ticker: a.ticker,
+            exchange: a.exchange,
+            status: 'active'
+          }
+        })
+    );
+    assets.push({
+      id: row.id,
+      code: a.code,
+      price: a.price,
+      qty: a.qty,
+      buyPrice: a.buyPrice
+    });
+  }
+
+  for (const a of assets) {
+    await upsertByCode(
+      () =>
+        prisma.marketPrice.findFirst({
+          where: { organisationId: orgId, assetId: a.id, asOfDate: day(0) }
+        }),
+      () =>
+        prisma.marketPrice.create({
+          data: {
+            id: id('mpx'),
+            organisationId: orgId,
+            assetId: a.id,
+            asOfDate: day(0),
+            price: a.price,
+            currency: 'NGN',
+            source: 'manual',
+            notes: 'Demo market price',
+            createdById: accountantId
+          }
+        }),
+      (row) =>
+        prisma.marketPrice.update({
+          where: { id: row.id },
+          data: { price: a.price, notes: 'Demo market price' }
+        })
+    );
+  }
+
+  let txnSeq = 1;
+  for (const a of assets) {
+    const code = `TXN-DEMO-${String(txnSeq).padStart(3, '0')}`;
+    txnSeq += 1;
+    const gross = Number((a.qty * a.buyPrice).toFixed(2));
+    const existingTxn = await prisma.investmentTransaction.findFirst({
+      where: { organisationId: orgId, code }
+    });
+    if (!existingTxn) {
+      await prisma.investmentTransaction.create({
+        data: {
+          id: id('txn'),
+          organisationId: orgId,
+          portfolioId: portfolio.id,
+          assetId: a.id,
+          fundId: fund.id,
+          code,
+          txnType: 'buy',
+          tradeDate: day(-30),
+          settlementDate: day(-29),
+          quantity: a.qty,
+          price: a.buyPrice,
+          grossAmount: gross,
+          fees: 0,
+          netAmount: gross,
+          currency: 'NGN',
+          status: 'posted',
+          memo: 'Demo seeded buy (posted)',
+          createdById: opsId,
+          submittedById: opsId,
+          submittedAt: day(-30),
+          approvedById: accountantId,
+          approvedAt: day(-30),
+          postedById: accountantId,
+          postedAt: day(-30)
+        }
+      });
+    }
+
+    const totalCost = Number((a.qty * a.buyPrice).toFixed(2));
+    await upsertByCode(
+      () =>
+        prisma.holding.findFirst({
+          where: { portfolioId: portfolio.id, assetId: a.id }
+        }),
+      () =>
+        prisma.holding.create({
+          data: {
+            id: id('hld'),
+            organisationId: orgId,
+            portfolioId: portfolio.id,
+            assetId: a.id,
+            quantity: a.qty,
+            averageCost: a.buyPrice,
+            totalCost,
+            currency: 'NGN',
+            status: 'active',
+            createdById: accountantId
+          }
+        }),
+      (row) =>
+        prisma.holding.update({
+          where: { id: row.id },
+          data: {
+            quantity: a.qty,
+            averageCost: a.buyPrice,
+            totalCost,
+            status: 'active'
+          }
+        })
+    );
+  }
+
+  // Pending buy for maker-checker practice (created by ops → approve as accountant/MD)
+  const pendingTxnCode = 'TXN-DEMO-PENDING';
+  const dangcem = assets.find((a) => a.code === 'AST-DANGCEM')!;
+  if (
+    !(await prisma.investmentTransaction.findFirst({
+      where: { organisationId: orgId, code: pendingTxnCode }
+    }))
+  ) {
+    await prisma.investmentTransaction.create({
+      data: {
+        id: id('txn'),
+        organisationId: orgId,
+        portfolioId: portfolio.id,
+        assetId: dangcem.id,
+        fundId: fund.id,
+        code: pendingTxnCode,
+        txnType: 'buy',
+        tradeDate: day(0),
+        settlementDate: day(1),
+        quantity: 500,
+        price: dangcem.price,
+        grossAmount: Number((500 * dangcem.price).toFixed(2)),
+        fees: 0,
+        netAmount: Number((500 * dangcem.price).toFixed(2)),
+        currency: 'NGN',
+        status: 'pending_approval',
+        memo: 'Demo pending trade — approve as fund_accountant or managing_director',
+        createdById: opsId,
+        submittedById: opsId,
+        submittedAt: day(0)
+      }
+    });
+  }
+
+  const investors = [
+    {
+      code: 'INV-ADA',
+      type: 'individual',
+      fullName: 'Ada Okonkwo',
+      email: 'ada.okonkwo@example.com',
+      phone: '+2348010000001',
+      accountNumber: 'UH-ADA-DEMO',
+      postedUnits: 30000,
+      postedAmount: 3_000_000
+    },
+    {
+      code: 'INV-LAGOS',
+      type: 'corporate',
+      fullName: 'Lagos Pension Trustees Ltd',
+      legalName: 'Lagos Pension Trustees Limited',
+      email: 'invest@lagospension.example.com',
+      phone: '+2348010000002',
+      accountNumber: 'UH-LAGOS-DEMO',
+      postedUnits: 45000,
+      postedAmount: 4_500_000
+    }
+  ] as const;
+
+  const unitPrice = 100;
+  const holderIds: string[] = [];
+  const investorCodes: string[] = [];
+
+  for (const inv of investors) {
+    investorCodes.push(inv.code);
+    const investor = await upsertByCode(
+      () => prisma.investor.findFirst({ where: { organisationId: orgId, code: inv.code } }),
+      () =>
+        prisma.investor.create({
+          data: {
+            id: id('inv'),
+            organisationId: orgId,
+            code: inv.code,
+            type: inv.type,
+            fullName: inv.fullName,
+            legalName: 'legalName' in inv ? inv.legalName : inv.fullName,
+            email: inv.email,
+            phone: inv.phone,
+            country: 'NG',
+            kycStatus: 'verified',
+            bankName: 'Demo Bank PLC',
+            bankAccountName: inv.fullName,
+            bankAccountNumber: '0123456789',
+            status: 'active',
+            notes: 'Demo investor for learning subscriptions / redemptions.',
+            createdById: opsId
+          }
+        }),
+      (row) =>
+        prisma.investor.update({
+          where: { id: row.id },
+          data: {
+            fullName: inv.fullName,
+            email: inv.email,
+            kycStatus: 'verified',
+            status: 'active'
+          }
+        })
+    );
+
+    const holder = await upsertByCode(
+      () =>
+        prisma.unitHolder.findFirst({
+          where: { investorId: investor.id, fundId: fund.id }
+        }),
+      () =>
+        prisma.unitHolder.create({
+          data: {
+            id: id('uh'),
+            organisationId: orgId,
+            investorId: investor.id,
+            fundId: fund.id,
+            accountNumber: inv.accountNumber,
+            unitBalance: inv.postedUnits,
+            status: 'active',
+            openedAt: day(-20),
+            notes: 'Demo unit account'
+          }
+        }),
+      (row) =>
+        prisma.unitHolder.update({
+          where: { id: row.id },
+          data: {
+            accountNumber: inv.accountNumber,
+            unitBalance: inv.postedUnits,
+            status: 'active'
+          }
+        })
+    );
+    holderIds.push(holder.id);
+
+    const subCode = `SUB-DEMO-${inv.code.replace('INV-', '')}`;
+    if (
+      !(await prisma.subscription.findFirst({
+        where: { organisationId: orgId, code: subCode }
+      }))
+    ) {
+      await prisma.subscription.create({
+        data: {
+          id: id('sub'),
+          organisationId: orgId,
+          unitHolderId: holder.id,
+          code: subCode,
+          dealingDate: day(-15),
+          amount: inv.postedAmount,
+          unitPrice,
+          units: inv.postedUnits,
+          fees: 0,
+          netAmount: inv.postedAmount,
+          currency: 'NGN',
+          status: 'posted',
+          memo: 'Demo seeded subscription (posted)',
+          createdById: opsId,
+          submittedById: opsId,
+          submittedAt: day(-15),
+          approvedById: accountantId,
+          approvedAt: day(-15),
+          postedById: accountantId,
+          postedAt: day(-15)
+        }
+      });
+    }
+
+    if (
+      !(await prisma.investorLedgerEntry.findFirst({
+        where: {
+          organisationId: orgId,
+          unitHolderId: holder.id,
+          sourceType: 'subscription',
+          sourceId: subCode
+        }
+      }))
+    ) {
+      await prisma.investorLedgerEntry.create({
+        data: {
+          id: id('ile'),
+          organisationId: orgId,
+          unitHolderId: holder.id,
+          entryDate: day(-15),
+          entryType: 'subscription',
+          sourceType: 'subscription',
+          sourceId: subCode,
+          unitsDelta: inv.postedUnits,
+          amountDelta: inv.postedAmount,
+          balanceUnitsAfter: inv.postedUnits,
+          memo: 'Demo seeded subscription ledger'
+        }
+      });
+    }
+  }
+
+  const totalUnits = investors.reduce((s, i) => s + i.postedUnits, 0);
+  await prisma.fund.update({
+    where: { id: fund.id },
+    data: { outstandingUnits: totalUnits }
+  });
+
+  const portfolioMv = assets.reduce((s, a) => s + a.qty * a.price, 0);
+  const navCode = 'NAV-DEMO-001';
+  let nav = await prisma.navRecord.findFirst({
+    where: { organisationId: orgId, code: navCode }
+  });
+  if (!nav) {
+    nav = await prisma.navRecord.create({
+      data: {
+        id: id('nav'),
+        organisationId: orgId,
+        fundId: fund.id,
+        code: navCode,
+        asOfDate: day(-1),
+        totalAssets: Number(portfolioMv.toFixed(2)),
+        totalLiabilities: 0,
+        netAssetValue: Number((totalUnits * unitPrice).toFixed(2)),
+        outstandingUnits: totalUnits,
+        navPerUnit: unitPrice,
+        status: 'published',
+        memo: 'Demo published NAV — unlocks dealing unit price',
+        createdById: accountantId,
+        submittedById: accountantId,
+        submittedAt: day(-1),
+        approvedById: adminId,
+        approvedAt: day(-1),
+        publishedById: accountantId,
+        publishedAt: day(-1)
+      }
+    });
+  } else {
+    nav = await prisma.navRecord.update({
+      where: { id: nav.id },
+      data: {
+        status: 'published',
+        navPerUnit: unitPrice,
+        outstandingUnits: totalUnits,
+        netAssetValue: Number((totalUnits * unitPrice).toFixed(2)),
+        totalAssets: Number(portfolioMv.toFixed(2))
+      }
+    });
+  }
+
+  await upsertByCode(
+    () =>
+      prisma.unitPrice.findFirst({
+        where: { organisationId: orgId, fundId: fund.id, asOfDate: day(-1) }
+      }),
+    () =>
+      prisma.unitPrice.create({
+        data: {
+          id: id('upx'),
+          organisationId: orgId,
+          fundId: fund.id,
+          asOfDate: day(-1),
+          price: unitPrice,
+          source: 'nav_publish',
+          navRecordId: nav!.id
+        }
+      }),
+    (row) =>
+      prisma.unitPrice.update({
+        where: { id: row.id },
+        data: { price: unitPrice, source: 'nav_publish', navRecordId: nav!.id }
+      })
+  );
+
+  // Pending subscription for approval practice
+  const pendingSubCode = 'SUB-DEMO-PENDING';
+  if (
+    !(await prisma.subscription.findFirst({
+      where: { organisationId: orgId, code: pendingSubCode }
+    }))
+  ) {
+    await prisma.subscription.create({
+      data: {
+        id: id('sub'),
+        organisationId: orgId,
+        unitHolderId: holderIds[0],
+        code: pendingSubCode,
+        dealingDate: day(0),
+        amount: 500_000,
+        unitPrice,
+        units: 5000,
+        fees: 0,
+        netAmount: 500_000,
+        currency: 'NGN',
+        status: 'pending_approval',
+        memo: 'Demo pending subscription — approve then post',
+        createdById: opsId,
+        submittedById: opsId,
+        submittedAt: day(0)
+      }
+    });
+  }
+
+  // Pending redemption (Ada sells some units)
+  const pendingRedCode = 'RED-DEMO-PENDING';
+  if (
+    !(await prisma.redemption.findFirst({
+      where: { organisationId: orgId, code: pendingRedCode }
+    }))
+  ) {
+    const units = 1000;
+    const gross = units * unitPrice;
+    await prisma.redemption.create({
+      data: {
+        id: id('red'),
+        organisationId: orgId,
+        unitHolderId: holderIds[0],
+        code: pendingRedCode,
+        dealingDate: day(0),
+        units,
+        unitPrice,
+        grossAmount: gross,
+        fees: 0,
+        netAmount: gross,
+        currency: 'NGN',
+        status: 'pending_approval',
+        memo: 'Demo pending redemption — approve then post',
+        createdById: opsId,
+        submittedById: opsId,
+        submittedAt: day(0)
+      }
+    });
+  }
+
+  // Draft NAV for next dealing day (practice submit/approve/publish)
+  const draftNavCode = 'NAV-DEMO-DRAFT';
+  if (
+    !(await prisma.navRecord.findFirst({
+      where: { organisationId: orgId, code: draftNavCode }
+    }))
+  ) {
+    await prisma.navRecord.create({
+      data: {
+        id: id('nav'),
+        organisationId: orgId,
+        fundId: fund.id,
+        code: draftNavCode,
+        asOfDate: day(0),
+        totalAssets: Number(portfolioMv.toFixed(2)),
+        totalLiabilities: 25_000,
+        netAssetValue: Number((portfolioMv - 25_000).toFixed(2)),
+        outstandingUnits: totalUnits,
+        navPerUnit: Number(((portfolioMv - 25_000) / totalUnits).toFixed(6)),
+        status: 'draft',
+        memo: 'Demo draft NAV — submit → approve → publish',
+        createdById: accountantId
+      }
+    });
+  }
+
+  return {
+    fundCode: fund.code,
+    fundName: fund.name,
+    portfolioCode: portfolio.code,
+    assetCodes: assets.map((a) => a.code),
+    investorCodes,
+    unitPrice
+  };
 }
 
 main()
